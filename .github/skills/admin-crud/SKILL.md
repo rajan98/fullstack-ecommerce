@@ -5,7 +5,7 @@ description: "Build ShopNest admin panel pages: list (DataTable with URL search/
 
 # Admin CRUD Pages
 
-Spec: `specs.md` §8 (admin routes), §9 (actions), §10 (roles), §13 (admin components). Reference implementation after Phase 03: `src/app/admin/products/`, `src/modules/catalog/`.
+Spec: `specs.md` §8 (admin routes), §9 (actions), §10 (roles), §13 (admin components), §19 (shared components — use `DataTable`, `PageHeader`, form kit, `MoneyInput`, `DateRangePicker`; never re-implement). Reference implementation after Phase 03: `src/app/admin/products/`, `src/modules/catalog/`.
 
 ## File layout for resource `<things>` in module `<m>`
 ```
@@ -47,7 +47,7 @@ export const updateThing = defineAction(
 ```
 - Roles: staff+admin for operational data; admin-only for customers, roles, coupons, refunds, settings (`specs.md` §10).
 - Deletion: `ConfirmDialog`; prefer archive when the entity is referenced by orders.
-- `audit` option exists from Phase 10 — add it to every admin mutation once available.
+- `audit` option exists from Phase 11 — add it to every admin mutation once available.
 
 ## Navigation
 Add `{ label, href, icon, roles }` to the module manifest `adminNav` in `src/modules/<m>/module.ts`. Never edit the sidebar directly.

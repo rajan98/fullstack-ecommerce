@@ -2,7 +2,7 @@
 
 | Status | Depends on | Skills | Spec sections |
 |--------|------------|--------|---------------|
-| not-started | 01 | `implement-phase`, `db-schema-change` | §7.2 (Auth & customers), §9, §10 |
+| not-started | 01 | `implement-phase`, `db-schema-change`, `shared-code` | §7.2 (Auth & customers), §9, §10, §18.2, §19 |
 
 ## Goal
 
@@ -11,7 +11,7 @@ Add Better Auth (users stored in our Postgres), roles (`customer`/`staff`/`admin
 ## Scope
 
 **In:** Better Auth + admin plugin, auth schema, session helpers, middleware/proxy, `defineAction`, auth pages, account pages, addresses CRUD, auth emails, `create-admin` script, Google OAuth (config-driven, optional).
-**Out:** admin customer management UI (P07), account orders (P07), wishlist (P08).
+**Out:** admin customer management UI (P07), account orders (P07), wishlist (P09).
 
 ## Tasks
 
@@ -25,7 +25,7 @@ Add Better Auth (users stored in our Postgres), roles (`customer`/`staff`/`admin
 - `getSession()` (cached per request with React `cache`), `requireUser(nextPath?)` → redirect `/sign-in?next=…`, `requireRole(roles)` → `forbidden()`/403 page. `safeNextPath(input)` only allows paths starting with `/` and not `//`.
 
 ### 02.3 `defineAction` (`src/lib/action.ts`)
-- Implement per specs §9 (feature → auth → rateLimit placeholder (no-op until P11) → Zod → handler → error mapping). Default `auth: 'user'`.
+- Implement per specs §9 (feature → auth → rateLimit placeholder (no-op until P12) → Zod → handler → error mapping). Default `auth: 'user'`.
 - Tests: unauthenticated rejected, wrong role rejected, feature-disabled rejected, Zod `fieldErrors` returned, `AppError` mapped, unknown error → generic message.
 
 ### 02.4 Route protection
@@ -36,9 +36,11 @@ Add Better Auth (users stored in our Postgres), roles (`customer`/`staff`/`admin
 - `sign-in`, `sign-up`, `forgot-password`, `reset-password`, `verify-email` — centered card layout with logo; RHF + Zod; show Google button only if enabled; honour `next` param via `safeNextPath`.
 - Header account menu: signed-out → Sign in; signed-in → Account, Orders, (Admin if staff/admin), Sign out.
 
-### 02.6 Account area
-- `/account` profile (name, phone), `/account/security` (change password, sign out other sessions), `/account/addresses` (list, add, edit, delete, set default shipping/billing).
-- `addresses` table in `src/db/schema/customers.ts`; `src/modules/customers/{module,service,actions,schemas}.ts` + `components/AddressForm.tsx` (reused at checkout in P06). Country select limited to `config.commerce.shipping.countries`.
+### 02.6 Shared form components + account area
+- **Shared form kit first** (`src/components/shared/forms/`, register in specs §19): `FormInput`, `FormTextarea`, `FormSelect`, `FormCheckbox`, `MoneyInput` (shows ₹, stores paise), `PhoneInput` (+91 prefix, uses `indianMobileSchema`), `PincodeInput` (6 digits), `StateSelect` (from `INDIAN_STATES`, value = GST state code), `GstinInput` (uppercase + checksum), `AddressForm` (full name, mobile, PIN, line1, line2, landmark, city, state; optional GSTIN for business purchases). All wrap shadcn `form` primitives and RHF `Controller`; no business logic inside.
+- `addressSchema` in `src/lib/validation.ts` (uses India validators when `localization.country = 'IN'`) — reused by account, checkout (P06) and admin.
+- `/account` profile (name, mobile), `/account/security` (change password, sign out other sessions), `/account/addresses` (list, add, edit, delete, set default shipping/billing).
+- `addresses` table in `src/db/schema/customers.ts` per specs §7.2; `src/modules/customers/{module,service,actions,schemas}.ts`. Country fixed to `IN` while `shipping.countries` has one entry.
 
 ### 02.7 Emails
 - `src/modules/notifications/send.ts`: `sendVerificationEmail`, `sendPasswordResetEmail` (catch + log errors).
@@ -49,7 +51,7 @@ Add Better Auth (users stored in our Postgres), roles (`customer`/`staff`/`admin
 
 ## Files
 
-Create: `src/lib/{auth,auth-client,action}.ts`, `src/db/schema/{auth,customers}.ts`, `src/app/api/auth/[...all]/route.ts`, `src/middleware.ts`, `src/modules/auth/{module,session}.ts`, `src/modules/customers/*`, `src/modules/notifications/send.ts`, `src/app/(auth)/**`, `src/app/account/**`, `src/emails/{VerifyEmail,ResetPassword}.tsx`, `scripts/create-admin.ts`, tests.
+Create: `src/lib/{auth,auth-client,action}.ts`, `src/db/schema/{auth,customers}.ts`, `src/app/api/auth/[...all]/route.ts`, `src/middleware.ts`, `src/modules/auth/{module,session}.ts`, `src/modules/customers/*`, `src/components/shared/forms/*`, `src/modules/notifications/send.ts`, `src/app/(auth)/**`, `src/app/account/**`, `src/emails/{VerifyEmail,ResetPassword}.tsx`, `scripts/create-admin.ts`, tests.
 Modify: `src/db/schema/index.ts`, `src/modules/registry.ts`, `Header.tsx`, `scripts/setup.ts`, `src/config/env.ts`.
 
 ## Acceptance criteria
@@ -57,7 +59,8 @@ Modify: `src/db/schema/index.ts`, `src/modules/registry.ts`, `Header.tsx`, `scri
 - [ ] Sign up → verification email (console adapter in dev) → verify → sign in → sign out works.
 - [ ] Forgot/reset password works.
 - [ ] `/account/*` redirects anonymous users to sign-in and back after login.
-- [ ] Addresses CRUD works; default flags are exclusive per user.
+- [ ] Addresses CRUD works with Indian validation (PIN, +91 mobile, state select, optional GSTIN); default flags are exclusive per user.
+- [ ] Shared form components are used by the address and profile forms (no inline duplicates) and listed in specs §19.
 - [ ] `pnpm create-admin` creates an admin; staff/admin see "Admin" in account menu.
 - [ ] Google button appears only when `auth.methods` includes `google`.
 - [ ] `next=https://evil.com` is ignored (open-redirect safe).

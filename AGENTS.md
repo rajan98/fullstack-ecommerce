@@ -8,7 +8,9 @@
 
 ## 1. Project
 
-ShopNest — modular, white-label e-commerce app. Next.js (App Router) + React + TypeScript, Postgres on Supabase via Drizzle, Better Auth, pluggable adapters for storage / payments / email. One config file (`site.config.ts`) rebrands the whole site. Optional features toggle via `config.features`.
+ShopNest — modular, white-label e-commerce app. Next.js (App Router) + React + TypeScript, Postgres on Supabase via Drizzle, Better Auth, pluggable adapters for storage / payments / email / shipping. One config file (`site.config.ts`) rebrands the whole site. Optional features toggle via `config.features`.
+
+**Launch profile:** India · clothing & footwear · INR (paise) · IST (`Asia/Kolkata`) · GST (CGST/SGST/IGST, config-driven slabs) · Razorpay + COD (each toggleable) · Shiprocket adapter (disabled by default; `manual` shipping active). Details: specs §18.
 
 ## 2. Current Status
 
@@ -29,65 +31,76 @@ ShopNest — modular, white-label e-commerce app. Next.js (App Router) + React +
 | `pnpm dev` | Dev server | P00 |
 | `pnpm build` / `pnpm start` | Production build / run | P00 |
 | `pnpm lint` / `pnpm typecheck` / `pnpm format` | Quality | P00 |
-| `pnpm test` / `pnpm test:e2e` | Vitest / Playwright | P00 / P11 |
+| `pnpm test` / `pnpm test:e2e` | Vitest / Playwright | P00 / P12 |
 | `pnpm db:generate` | Generate SQL migration from schema changes | P01 |
 | `pnpm db:migrate` | Apply migrations (uses `DIRECT_DATABASE_URL`) | P01 |
 | `pnpm db:studio` | Drizzle Studio | P01 |
-| `pnpm db:seed` | Demo data | P01 (extended per phase) |
-| `pnpm setup` | Idempotent: doctor → migrate → buckets → admin user (`--demo` seeds) | P01 (final P12) |
-| `pnpm doctor` | Validate config, env, DB, storage, email, RLS | P01 (final P12) |
+| `pnpm db:seed` | Demo fashion data (INR, Color × Size) | P01 (extended per phase) |
+| `pnpm db:reset` | Drop + re-migrate dev DB (`--seed`); needs `ALLOW_DB_RESET=true`, never prod | P01 |
+| `pnpm setup` | Idempotent: doctor → migrate → buckets → admin user (`--demo` seeds) | P01 (final P13) |
+| `pnpm doctor` | Validate config, env, DB, storage, email, payments, shipping, GST, RLS | P01 (final P13) |
 | `pnpm create-admin` | Create/promote admin from `ADMIN_EMAIL`/`ADMIN_PASSWORD` | P02 |
 
 ## 4. Directory Map (short)
 
 | Path | What lives there |
 |------|------------------|
-| `site.config.ts` | ★ Branding, store settings, feature flags, provider selection |
+| `site.config.ts` | ★ Branding, localization, catalog types, GST, shipping, payments, feature flags, providers |
+| `.env` | Credentials (gitignored; user-provided dev Supabase). Never print or commit values |
 | `src/config/` | Config schema/loader, env validation, feature helpers, fonts |
-| `src/core/ports/` | Interfaces: `StorageProvider`, `PaymentProvider`, `EmailProvider` |
-| `src/adapters/<kind>/` | Vendor implementations + `index.ts` factory |
+| `src/core/ports/` | Interfaces: `StorageProvider`, `PaymentProvider`, `EmailProvider`, `ShippingProvider` |
+| `src/adapters/<kind>/` | Vendor implementations + `index.ts` factory (storage, payment, email, shipping) |
 | `src/db/schema/` | Drizzle tables (one file per domain) |
 | `src/modules/<name>/` | `module.ts` manifest, `service.ts`, `actions.ts`, `schemas.ts`, `components/` |
+| `src/modules/tax/` | GST / simple / none tax engine (pure) |
 | `src/modules/registry.ts` | All module manifests → navigation |
 | `src/app/(shop)`, `(auth)`, `account`, `admin`, `api` | Routes (see specs §8) |
-| `src/components/{ui,layout,shared}` | shadcn primitives, layout, shared components |
-| `src/emails/` | React Email templates |
-| `src/lib/` | `action.ts` (defineAction), `auth.ts`, `money.ts`, `cache-tags.ts`, utils |
+| `src/components/shared/{storefront,admin,forms,documents}` | ★ Reusable UI (catalog: specs §19) |
+| `src/hooks/` | ★ Reusable client hooks (specs §19) |
+| `src/lib/` | ★ Reusable helpers: `action`, `money`, `datetime`, `india/*`, `validation`, `db-helpers`, `cache-tags`… (specs §19) |
+| `src/emails/` | React Email templates + `components/` building blocks |
 | `scripts/` | setup, doctor, seed, create-admin, migrate-storage |
 | `docs/phases/` | Phase plans and status |
 
 ## 5. Golden Rules (MUST)
 
-1. **No hardcoded branding/settings.** Name, logo, colors, currency, locale, contact → `import { config } from '@/config'`.
-2. **Vendor SDKs only in `src/adapters/**`.** Business code uses `getStorage()`, `getPayment(id)`, `getEmail()`.
+1. **No hardcoded branding/settings.** Name, logo, colors, currency, locale, timezone, tax rates, contact → `import { config } from '@/config'`.
+2. **Vendor SDKs/APIs only in `src/adapters/**`.** Business code uses `getStorage()`, `getPayment(id)`, `getEmail()`, `getShipping()`.
 3. **Mutations only via `defineAction`** in `src/modules/<m>/actions.ts` (validation + auth + feature check). Default auth is `'user'`; public actions must say `auth: 'public'`.
 4. **Reads via `service.ts`** (`import 'server-only'`). Pages/components never import `db` directly.
-5. **Money = integer minor units.** Format only with `formatMoney()` from `src/lib/money.ts`.
+5. **Money = integer paise; tax rates = basis points.** Format only with `formatMoney()`; dates only with `src/lib/datetime.ts` (IST). Never `toLocaleString()` directly.
 6. **Store storage keys, never URLs.** Build URLs with `getStorage().getPublicUrl(key)`.
 7. **Every new table:** `.enableRLS()`, timestamps, indexes on FKs. Never edit applied migrations.
 8. **Optional features:** gate routes (`requireFeature`), UI (`<FeatureGate>`/`isEnabled`), actions (`feature:` option), nav (module manifest). Core code calls optional modules only behind `isEnabled()`.
-9. **Server recomputes prices/totals.** Never trust client-sent amounts.
-10. **Secrets** only via `src/config/env.ts`; never in `site.config.ts`, never to client.
-11. **Keep it simple.** No new abstractions/dependencies unless the phase file or spec asks for it; record deviations in specs §17.
+9. **Server recomputes prices, GST and totals.** Never trust client-sent amounts. Orders/invoices use stored tax snapshots, never recompute.
+10. **Secrets** only via `src/config/env.ts`; never in `site.config.ts`, never to client, never in logs.
+11. **Reuse before you write.** Check specs §19 Shared Code Catalog first. Code needed by 2+ modules goes to a shared location + a §19 row in the same change (rule of two). Skill `shared-code`.
+12. **Keep it simple.** No new abstractions/dependencies unless the phase file or spec asks for it; record deviations in specs §17.
 
 ## 6. Where to Find Things
 
 | I need to… | Go to |
 |------------|-------|
-| Change name/logo/colors/currency/flags | `site.config.ts` · skill `site-config` |
+| Change name/logo/colors/flags/payments on-off | `site.config.ts` · skill `site-config` |
+| Change GST rates/HSN/slabs, seller GSTIN/state | `site.config.ts` → `tax` · specs §18.3 |
+| Enable Shiprocket | `providers.shipping` + env · `docs/shiprocket.md` (P08) · skill `deploy-go-live` |
+| Add a size/color/product type | `site.config.ts` → `catalog` · specs §3 |
 | Add a config key | `src/config/schema.ts` · skill `site-config` · specs §3 |
 | Add an env var | `src/config/env.ts` + `.env.example` · specs §4 |
+| Find/add a reusable helper/component/hook | specs §19 · skill `shared-code` |
 | Add/toggle an optional feature | skill `add-feature-module` · specs §5 |
-| Add a storage/payment/email provider (GCP, AWS…) | skill `add-provider-adapter` · specs §6 |
+| Add a storage/payment/email/shipping provider | skill `add-provider-adapter` · specs §6 |
 | Change the DB schema | skill `db-schema-change` · specs §7 |
 | Add an admin list/form page | skill `admin-crud` · specs §13 |
 | Find a route | specs §8 |
 | Write a server action | specs §9 · `src/lib/action.ts` |
 | Auth/roles | specs §10 · `src/modules/auth/session.ts` |
-| Totals/tax/shipping math | specs §11 · `src/modules/checkout/pricing.ts` |
-| Order statuses | specs §12 · `src/modules/orders/state.ts` |
+| Totals/GST/shipping math | specs §11, §18.3 · `src/modules/checkout/pricing.ts`, `src/modules/tax/engine.ts` |
+| Invoices / credit notes | specs §18.4 · `src/components/shared/documents/` |
+| Order / return statuses | specs §12 · `src/modules/orders/state.ts`, `src/modules/returns/state.ts` |
+| Dates / IST / financial year | specs §18.1 · `src/lib/datetime.ts` |
 | Cache tags | specs §14 · `src/lib/cache-tags.ts` |
-| Deploy / go live | skill `deploy-go-live` · Phase 12 |
+| Deploy / go live | skill `deploy-go-live` · Phase 13 |
 | Implement the next phase | skill `implement-phase` |
 
 ## 7. Skills (`.github/skills/`)
@@ -95,9 +108,10 @@ ShopNest — modular, white-label e-commerce app. Next.js (App Router) + React +
 | Skill | Use when |
 |-------|----------|
 | `implement-phase` | Starting/continuing any phase from `docs/phases/` |
-| `site-config` | Rebranding or adding config keys |
+| `site-config` | Rebranding, payments/shipping/GST/catalog settings, adding config keys |
+| `shared-code` | Before writing any helper/component/hook/schema; moving duplicated code to shared |
 | `add-feature-module` | Creating a new toggleable feature module |
-| `add-provider-adapter` | Adding storage/payment/email vendor (GCS, S3, Razorpay, SMTP…) |
+| `add-provider-adapter` | Adding storage/payment/email/shipping vendor (GCS, S3, Stripe, SMTP, Shiprocket…) |
 | `db-schema-change` | Adding/changing tables, columns, indexes, seeds |
 | `admin-crud` | Building admin list/create/edit pages |
 | `deploy-go-live` | Setup, deployment, going live, cloud migration |
@@ -107,11 +121,12 @@ ShopNest — modular, white-label e-commerce app. Next.js (App Router) + React +
 1. Phase file: tick acceptance criteria; add **Implementation notes** (deviations, gotchas) at the bottom.
 2. `docs/phases/README.md`: update status row.
 3. This file: §2 status, §3 commands (if new scripts), §4/§6 (if new locations), §9 changelog (1 line).
-4. `specs.md`: update affected sections; add a §17 decision row for any deviation or new decision.
+4. `specs.md`: update affected sections; add a §17 decision row for any deviation or new decision; add §19 rows for new shared code.
 5. Keep entries terse — tables and bullets, no prose.
 
 ## 9. Changelog (latest first, keep last 15)
 
 | Date | Phase | Change |
 |------|-------|--------|
+| 2026-12-29 | Design | India + fashion profile: Razorpay/COD in P06, GST engine + invoices (§18), IST, Shiprocket as new P08 (old 08–13 → 09–14), returns/exchanges, back-in-stock, Shared Code Catalog (§19), skill `shared-code` |
 | 2026-12-29 | Design | Created specs.md, AGENTS.md, phase plans 00–13, skills |

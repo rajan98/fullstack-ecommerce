@@ -19,9 +19,12 @@ Do **not** read the whole repo. Use search for specific symbols.
 - Create a todo list from the phase tasks (`NN.1`, `NN.2`, …).
 
 ## 3. Implement task by task
-- Follow AGENTS.md §5 Golden Rules. Most important: config not hardcoded, vendor SDKs only in adapters, mutations via `defineAction`, money in minor units, storage keys not URLs, RLS on tables.
+- Follow AGENTS.md §5 Golden Rules. Most important: config not hardcoded, vendor SDKs only in adapters, mutations via `defineAction`, money in paise, dates via `lib/datetime.ts` (IST), storage keys not URLs, RLS on tables.
+- **Reuse first** (skill `shared-code`): check `specs.md` §19 before writing any helper/component/hook/schema; new reusable code goes to a shared location with a §19 row.
 - Prefer the simplest solution that satisfies the acceptance criteria. No extra abstractions or dependencies beyond the phase file.
-- For library APIs that may differ by version (Next.js caching, middleware vs proxy, Better Auth, Stripe), check the installed version's docs instead of guessing.
+- For library/vendor APIs that may differ by version (Next.js caching, middleware vs proxy, Better Auth, Razorpay, Shiprocket), check the current docs instead of guessing.
+- Credentials come from the user's `.env` (dev Supabase, Razorpay **test** keys). Never print, log or commit secret values. If a required var is missing, list it and ask the user.
+- The dev DB is disposable: use `pnpm db:reset --seed` (with `ALLOW_DB_RESET=true`) to get a clean state; still make every change through migrations/seeds.
 - After each task: `pnpm lint && pnpm typecheck && pnpm test`. Fix before moving on.
 - Write tests listed in the phase's **Tests** section alongside the code.
 
@@ -35,7 +38,7 @@ Do **not** read the whole repo. Use search for specific symbols.
 3. Fill **Implementation notes**: deviations, gotchas, follow-ups for later phases (keep bullets short).
 4. `docs/phases/README.md`: status → `done`.
 5. `AGENTS.md`: §2 status (current/last/next), §3 new commands, §4/§6 new locations, §9 one changelog line (keep last 15).
-6. `specs.md`: sections touched by the phase reflect reality.
+6. `specs.md`: sections touched by the phase reflect reality; §19 lists every shared item created.
 7. If you created a reusable pattern, update the matching skill in `.github/skills/`.
 8. Summarize to the user: what was built, deviations, anything they must do manually (env vars, dashboard settings).
 

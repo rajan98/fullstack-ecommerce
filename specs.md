@@ -16,7 +16,7 @@
 | 3 | Site config (`site.config.ts`) | Branding, store settings, new config keys |
 | 4 | Environment variables | Adding providers/secrets |
 | 5 | Modules & feature flags | Adding/toggling features |
-| 6 | Provider adapters (ports) | Storage, payments, email, cloud migration |
+| 6 | Provider adapters (ports) | Storage, payments, email, shipping, cloud migration |
 | 7 | Data model | Any DB work |
 | 8 | Routes & pages | Any UI/route work |
 | 9 | Server actions & data access conventions | Any mutation or query |
@@ -28,6 +28,8 @@
 | 15 | Security | Always for actions/routes/uploads |
 | 16 | Testing & quality gates | Before finishing a task |
 | 17 | Decision log | When you make/modify a decision |
+| 18 | India localization & GST (IST, INR, states, GST engine, invoices) | Prices, tax, dates, addresses, invoices, reports |
+| 19 | Shared Code Catalog (reusable helpers/components) | **Before writing any helper, component, hook or schema** |
 
 ---
 
@@ -35,16 +37,19 @@
 
 **ShopNest** is a modular, white-label, full-stack e-commerce web app. One config file rebrands the whole store.
 
+**Launch profile:** India-based **clothing & footwear** store — INR, IST (`Asia/Kolkata`), GST (CGST/SGST/IGST), Razorpay + Cash on Delivery, Indian addresses (states, PIN codes, +91 mobiles), optional Shiprocket shipping. All of it is config-driven (§3, §18) so the same codebase can serve other countries/verticals.
+
 **Actors**
 - **Guest** — browse, search, cart, guest checkout (if enabled), order lookup.
 - **Customer** — everything a guest can + account, addresses, order history, wishlist, reviews.
 - **Staff** — admin panel: catalog, inventory, orders, content. No user/role management.
 - **Admin** — everything, including customers/roles, coupons, settings view, audit log.
 
-**Core (always on):** catalog, search, cart, checkout, payments, orders, auth/accounts, admin panel.
-**Optional (feature flags):** wishlist, reviews, coupons, newsletter, banners, CMS pages, recently viewed, analytics, guest checkout.
+**Core (always on):** catalog (fashion: product types, sizes, colors, size charts), search, cart, checkout, tax (GST), payments, shipping, orders + GST invoices, auth/accounts, admin panel.
+**Optional (feature flags):** wishlist, reviews, coupons, newsletter, banners, CMS pages, recently viewed, returns & exchanges, back-in-stock alerts, analytics, guest checkout.
+**Switchable providers:** payments (Razorpay, COD, Stripe), shipping (manual, Shiprocket), storage (Supabase, local, GCS, S3), email (Resend, console, SMTP).
 
-**Non-goals (v1):** multi-vendor marketplace, multi-language i18n, multi-currency pricing, subscriptions, POS. Architecture must not block adding them later.
+**Non-goals (v1):** multi-vendor marketplace, multi-language i18n, multi-currency pricing, subscriptions, POS, phone-OTP login (needs an SMS adapter — future), GST e-invoicing (IRN/QR, only needed above ₹5 Cr turnover), multi-warehouse. Architecture must not block adding them later.
 
 ---
 
@@ -62,7 +67,9 @@
 | ORM / migrations | Drizzle ORM + drizzle-kit, driver `postgres` (postgres-js) | Type-safe SQL, plain SQL migrations, no vendor lock |
 | Auth | Better Auth (Drizzle adapter) | Users live in **our** Postgres → portable across clouds |
 | File storage | `StorageProvider` port → Supabase Storage adapter (default) | Swappable for GCS / S3 / local |
-| Payments | `PaymentProvider` port → Stripe + Cash on Delivery (Razorpay later) | Swappable |
+| Payments | `PaymentProvider` port → **Razorpay** (UPI/cards/netbanking/wallets) + **Cash on Delivery**; Stripe adapter later (P14). Each toggled in `config.payments` | Swappable |
+| Shipping | `ShippingProvider` port → **Manual** (default) + **Shiprocket** (P08, disabled by default) | Swappable |
+| Tax | `tax` module: GST engine (default) / simple % / none — `config.tax.mode` | Config-driven (§18) |
 | Email | `EmailProvider` port → Resend (prod) / Console (dev); templates with React Email | Swappable |
 | Charts | Recharts | Admin dashboard |
 | Tests | Vitest (unit/integration), Playwright (e2e) | |
@@ -75,17 +82,19 @@ app/ (routes, pages, layouts)            ← composes UI, calls actions/services
   └─> modules/<name>/actions.ts         ← "use server": validate + authorize + call service + revalidate
         └─> modules/<name>/service.ts   ← business logic (server-only)
               ├─> db/ (Drizzle)          ← data access
-              └─> adapters/<kind>        ← via factory: getStorage(), getPayment(id), getEmail()
+              └─> adapters/<kind>        ← via factory: getStorage(), getPayment(id), getEmail(), getShipping()
                     └─> core/ports       ← interfaces only (no vendor imports)
 config/ is importable from everywhere. core/ imports nothing from app/modules/adapters.
 ```
 
 **Hard rules**
-1. Vendor SDKs (`@supabase/*`, `stripe`, `resend`, `@google-cloud/*`, `@aws-sdk/*`, `razorpay`) may be imported **only** inside `src/adapters/**`. Enforced by ESLint `no-restricted-imports`.
+1. Vendor SDKs (`@supabase/*`, `stripe`, `resend`, `@google-cloud/*`, `@aws-sdk/*`, `razorpay`, `nodemailer`) and vendor HTTP APIs (e.g. Shiprocket REST) may be used **only** inside `src/adapters/**`. SDK imports enforced by ESLint `no-restricted-imports`.
 2. Pages/components never query the DB directly — they call `service.ts` (reads) or `actions.ts` (mutations).
 3. A module imports another module only through that module's `service.ts` or `components/` — never its internals.
 4. Core modules may call optional modules **only** behind `isEnabled('<feature>')`.
-5. Store name, logo, colors, currency, locale, contact details are **never** hardcoded — read from `config`.
+5. Store name, logo, colors, currency, locale, timezone, tax rates, contact details are **never** hardcoded — read from `config`.
+6. **Reuse before you write.** Check the Shared Code Catalog (§19) before writing a helper/component/hook/schema. Code needed by 2+ modules lives in a shared location and gets a §19 row (rule of two).
+7. Dates are stored UTC (`timestamptz`) and **displayed only via `src/lib/datetime.ts`** (config timezone, IST by default).
 
 ### §2.3 Folder layout
 
@@ -122,12 +131,13 @@ config/ is importable from everywhere. core/ imports nothing from app/modules/ad
     │   ├── features.ts       # isEnabled(), requireFeature(), <FeatureGate>
     │   └── fonts.ts          # supported next/font map
     ├── core/
-    │   ├── ports/            # storage.ts, payment.ts, email.ts (interfaces only)
+    │   ├── ports/            # storage.ts, payment.ts, email.ts, shipping.ts (interfaces only)
     │   ├── errors.ts         # AppError, NotFoundError, ForbiddenError, ValidationError
     │   └── types.ts          # ActionResult, Money, Paginated<T>, shared domain types
     ├── adapters/
     │   ├── storage/          # index.ts (factory), supabase.ts, local.ts, [gcs.ts, s3.ts]
-    │   ├── payment/          # index.ts (factory), stripe.ts, cod.ts, [razorpay.ts]
+    │   ├── payment/          # index.ts (factory), razorpay.ts, cod.ts, [stripe.ts]
+    │   ├── shipping/         # index.ts (factory), manual.ts, [shiprocket.ts]
     │   └── email/            # index.ts (factory), resend.ts, console.ts, [smtp.ts]
     ├── db/
     │   ├── client.ts         # Drizzle client singleton
@@ -142,19 +152,27 @@ config/ is importable from everywhere. core/ imports nothing from app/modules/ad
     │       ├── schemas.ts    # Zod input schemas (shared with forms)
     │       ├── components/   # UI for this module
     │       └── *.test.ts
-    ├── components/
-    │   ├── ui/               # shadcn primitives
-    │   ├── layout/           # Header, Footer, Logo, MobileNav, AdminSidebar
-    │   └── shared/           # ProductCard, Price, DataTable, ImageUploader, EmptyState...
-    ├── emails/               # React Email templates (branding from config)
-    ├── lib/
-    │   ├── auth.ts           # Better Auth server instance
-    │   ├── auth-client.ts    # Better Auth client
+    ├── components/           # ★ shared UI — see §19 before adding
+    │   ├── ui/               # shadcn primitives (generated, don't hand-edit logic)
+    │   ├── layout/           # Header, Footer, Logo, MobileNav, AdminShell
+    │   └── shared/
+    │       ├── storefront/   # ProductCard, Price, ColorSwatches, SizeSelector, PincodeChecker…
+    │       ├── admin/        # PageHeader, DataTable, ImageUploader, ConfirmDialog…
+    │       ├── forms/        # FormInput, MoneyInput, PhoneInput, PincodeInput, StateSelect, AddressForm…
+    │       └── documents/    # InvoiceDocument, CreditNoteDocument, PackingSlip (printable)
+    ├── hooks/                # ★ shared client hooks: useActionForm, useDebounce, useUrlState
+    ├── emails/               # React Email templates + emails/components (EmailLayout…)
+    ├── lib/                  # ★ shared pure/server helpers — see §19 before adding
+    │   ├── auth.ts, auth-client.ts
     │   ├── action.ts         # defineAction() wrapper (§9)
-    │   ├── money.ts          # formatMoney, toMinor, fromMinor
+    │   ├── money.ts          # formatMoney, toMinor, fromMinor, percentOff
+    │   ├── datetime.ts       # formatDate/DateTime in config timezone, financialYear()
+    │   ├── india/            # states.ts (GST codes), validators.ts (PIN, mobile, GSTIN), words.ts
+    │   ├── validation.ts     # shared Zod schemas (email, uuid, money, pagination, address)
+    │   ├── db-helpers.ts     # paginate(), sequences (nextDocumentNumber), conditional updates
     │   ├── cache-tags.ts     # all cache tag builders (§14)
     │   ├── logger.ts
-    │   └── utils.ts          # cn(), slugify(), etc.
+    │   └── utils.ts          # cn(), slugify(), absoluteUrl()
     └── middleware.ts         # (named proxy.ts on Next 16+) optimistic auth redirects only
 ```
 
@@ -162,22 +180,26 @@ config/ is importable from everywhere. core/ imports nothing from app/modules/ad
 
 | Module | Type | Feature flag | Owner phase |
 |--------|------|--------------|-------------|
-| `catalog` | core | — | 03, 04 |
+| `catalog` (products, variants, categories, size charts) | core | — | 03, 04 |
 | `auth` (session helpers, account) | core | — | 02 |
 | `customers` (addresses, admin customers) | core | — | 02, 07 |
 | `cart` | core | — | 05 |
+| `tax` (GST / simple / none engine) | core | — | 06 |
 | `checkout` (pricing engine, place order) | core | — | 06 |
-| `orders` | core | — | 06, 07 |
-| `admin` (dashboard, reports, audit) | core | — | 03, 10 |
+| `shipping` (rates, serviceability, shipments via port) | core | — | 06, 07, 08 |
+| `orders` (+ invoices, credit notes) | core | — | 06, 07 |
+| `admin` (dashboard, reports, GST reports, audit) | core | — | 03, 11 |
 | `notifications` (email senders) | core | — | 02, 06, 07 |
-| `wishlist` | optional | `wishlist` | 08 |
-| `reviews` | optional | `reviews` | 08 |
-| `recently-viewed` | optional | `recentlyViewed` | 08 |
-| `coupons` | optional | `coupons` | 09 |
-| `newsletter` | optional | `newsletter` | 09 |
-| `banners` | optional | `banners` | 09 |
-| `cms` (pages + contact form) | optional | `cmsPages` | 09 |
-| `analytics` | optional | `analytics` | 10 |
+| `returns` (returns & exchanges) | optional | `returns` | 07 |
+| `wishlist` | optional | `wishlist` | 09 |
+| `reviews` | optional | `reviews` | 09 |
+| `recently-viewed` | optional | `recentlyViewed` | 09 |
+| `back-in-stock` | optional | `backInStock` | 09 |
+| `coupons` | optional | `coupons` | 10 |
+| `newsletter` | optional | `newsletter` | 10 |
+| `banners` | optional | `banners` | 10 |
+| `cms` (pages + contact form) | optional | `cmsPages` | 10 |
+| `analytics` | optional | `analytics` | 11 |
 
 ---
 
@@ -192,8 +214,8 @@ import { defineConfig } from '@/config/schema';
 export default defineConfig({
   site: {
     name: 'ShopNest',
-    tagline: 'Everything you love, delivered.',
-    description: 'ShopNest is a modern online store.',
+    tagline: 'Style that fits. Delivered across India.',
+    description: 'ShopNest — clothing and footwear for men, women and kids.',
     url: process.env.NEXT_PUBLIC_SITE_URL ?? 'http://localhost:3000',
     logo: { light: '/brand/logo.svg', dark: '/brand/logo-dark.svg', alt: 'ShopNest', width: 140, height: 32 },
     favicon: '/brand/favicon.ico',
@@ -201,31 +223,83 @@ export default defineConfig({
   },
   contact: {
     email: 'support@shopnest.example',
-    phone: '+1 555 000 0000',
-    address: '123 Market St, Springfield',
+    phone: '+91 98765 43210',
+    whatsapp: '',                     // empty = hidden
+    address: '12 MG Road, Bengaluru, Karnataka 560001',
+    supportHours: 'Mon–Sat, 10:00–19:00 IST',
+  },
+  legal: {                            // shown in footer/invoices; required by Consumer Protection (E-Commerce) Rules, 2020
+    businessName: 'ShopNest Retail Private Limited',
+    registeredAddress: '12 MG Road, Bengaluru, Karnataka 560001',
+    grievanceOfficer: { name: 'Grievance Officer', email: 'grievance@shopnest.example', phone: '+91 98765 43210' },
+    defaultCountryOfOrigin: 'India',
   },
   social: { instagram: '', facebook: '', x: '', youtube: '' },   // empty = hidden
   theme: {
-    colors: { primary: '#4F46E5', primaryForeground: '#FFFFFF', accent: '#F59E0B' },
-    radius: '0.5rem',
-    font: 'inter',            // key from src/config/fonts.ts
-    darkMode: true,
+    colors: { primary: '#111827', primaryForeground: '#FFFFFF', accent: '#E11D48' },
+    radius: '0.375rem',
+    font: 'inter',                    // key from src/config/fonts.ts
+    darkMode: false,
+  },
+  localization: {
+    country: 'IN',                    // ISO-3166 alpha-2 (store's home country)
+    currency: 'INR',                  // ISO 4217; money in paise
+    locale: 'en-IN',                  // Intl formatting → ₹1,23,456.00
+    timezone: 'Asia/Kolkata',         // IST — all display, reports, financial year
+  },
+  catalog: {
+    productTypes: {                   // drives admin form presets, filters, default tax class
+      apparel:     { label: 'Clothing',    taxClass: 'apparel',     sizes: ['XS', 'S', 'M', 'L', 'XL', 'XXL', '3XL'], attributes: ['material', 'fit', 'pattern', 'sleeve', 'neck', 'occasion', 'care'] },
+      footwear:    { label: 'Footwear',    taxClass: 'footwear',    sizes: ['UK 5', 'UK 6', 'UK 7', 'UK 8', 'UK 9', 'UK 10', 'UK 11'], attributes: ['upperMaterial', 'soleMaterial', 'closure', 'heelHeight', 'occasion', 'care'] },
+      accessories: { label: 'Accessories', taxClass: 'accessories', sizes: ['Free Size'], attributes: ['material', 'care'] },
+    },
+    genders: ['men', 'women', 'kids', 'unisex'],
+    colorSwatches: { Black: '#111111', White: '#FFFFFF', Navy: '#1F2A44', Blue: '#1E63B5', Red: '#C62828', Maroon: '#6D1A2A', Olive: '#556B2F', Beige: '#D9C7A7', Grey: '#9E9E9E', Brown: '#6B4423' },
   },
   commerce: {
-    currency: 'USD',          // ISO 4217
-    locale: 'en-US',          // Intl formatting
-    orderNumberPrefix: 'SN',  // → SN-000123
-    tax: { rate: 0.08, inclusive: false, label: 'Sales tax' },
-    shipping: {
-      countries: ['US'],      // ISO-3166 alpha-2 allowed for shipping
-      methods: [
-        { id: 'standard', label: 'Standard (3–5 days)', amount: 499, freeOver: 5000 },
-        { id: 'express',  label: 'Express (1–2 days)',  amount: 1499 },
-      ],
-    },
+    orderNumberPrefix: 'SN',          // → SN-000123
+    invoicePrefix: 'SN',              // → SN/26-27/000123 (GST: ≤ 16 chars, unique per FY)
     inventory: { trackStock: true, allowBackorder: false, lowStockThreshold: 5 },
     pendingOrderTtlMinutes: 30,
-    allowCustomerCancel: true, // customer may cancel while status = confirmed
+    allowCustomerCancel: true,        // customer may cancel while status = confirmed
+  },
+  tax: {                              // full rules in §18
+    mode: 'gst',                      // 'gst' | 'simple' | 'none'
+    pricesIncludeTax: true,           // India: listed prices/MRP are GST-inclusive
+    gst: {
+      gstin: '',                      // seller GSTIN; empty = unregistered → no GST charged, "Bill of Supply"
+      stateCode: '29',                // seller's GST state code (29 = Karnataka) → CGST+SGST vs IGST
+      classes: {                      // EXAMPLE rates — verify with your CA; editable any time
+        apparel:     { label: 'Apparel',     hsn: '6109', slabs: [{ upToUnitValue: 250000, rate: 5 }, { rate: 18 }] },
+        footwear:    { label: 'Footwear',    hsn: '6403', slabs: [{ upToUnitValue: 250000, rate: 5 }, { rate: 18 }] },
+        accessories: { label: 'Accessories', hsn: '4202', slabs: [{ rate: 18 }] },
+      },
+      defaultClass: 'apparel',
+      shippingTax: { mode: 'highest_item_rate' },   // or { mode: 'fixed', rate: 18 }
+    },
+    simple: { rate: 0, label: 'Tax' },  // used only when mode = 'simple' (non-India stores)
+  },
+  shipping: {
+    countries: ['IN'],
+    rates: 'flat',                    // 'flat' (methods below) | 'provider' (live courier rates; needs providers.shipping ≠ 'manual')
+    methods: [
+      { id: 'standard', label: 'Standard (4–7 days)', amount: 4900, freeOver: 99900 },
+      { id: 'express',  label: 'Express (1–3 days)',  amount: 14900 },
+    ],
+    pickup: { pincode: '560001', locationName: 'Primary' },
+    defaultParcel: { weightGrams: 500, lengthCm: 30, breadthCm: 25, heightCm: 5 },
+    pincodeCheck: true,               // PDP "Check delivery" box
+    shiprocket: {                     // used only when providers.shipping = 'shiprocket' (P08)
+      pickupLocation: 'Primary',      // must match pickup location name in Shiprocket panel
+      courierSelection: 'recommended',// 'recommended' | 'cheapest' | 'fastest'
+      autoCreateShipment: false,      // create Shiprocket order + AWB when order is confirmed
+      autoSchedulePickup: false,
+    },
+  },
+  payments: {                         // enable/disable each method here; key order = display order
+    razorpay: { enabled: true,  label: 'Pay online (UPI, Cards, Netbanking, Wallets)' },
+    cod:      { enabled: true,  label: 'Cash on Delivery', fee: 0, minOrderValue: 0, maxOrderValue: 500000 },
+    stripe:   { enabled: false, label: 'International cards' },   // adapter in P14
   },
   features: {
     guestCheckout: true,
@@ -236,32 +310,42 @@ export default defineConfig({
     banners: true,
     cmsPages: true,
     recentlyViewed: true,
+    returns: true,
+    backInStock: true,
     analytics: false,
   },
   featureOptions: {
     reviews: { requirePurchase: true, autoApprove: false },
+    returns: { windowDays: 7, allowExchange: true, nonReturnableTag: 'non-returnable',
+               reasons: ['Size too small', 'Size too large', 'Damaged or defective', 'Different from description', 'Changed my mind'] },
     analytics: { provider: 'plausible', id: '' },   // 'plausible' | 'ga4'
   },
   providers: {
-    storage: 'supabase',             // 'supabase' | 'local' | 'gcs' | 's3'
-    email: 'resend',                 // 'resend' | 'console' | 'smtp'
-    payments: ['stripe', 'cod'],     // order = display order at checkout
+    storage: 'supabase',              // 'supabase' | 'local' | 'gcs' | 's3'
+    email: 'resend',                  // 'resend' | 'console' | 'smtp'
+    shipping: 'manual',               // 'manual' | 'shiprocket'
   },
   auth: { methods: ['email'], requireEmailVerification: true },   // add 'google' to enable OAuth
   navigation: {
-    header: [{ label: 'Shop', href: '/products' }, { label: 'New', href: '/products?sort=newest' }],
+    header: [
+      { label: 'Men', href: '/categories/men' }, { label: 'Women', href: '/categories/women' },
+      { label: 'Kids', href: '/categories/kids' }, { label: 'Footwear', href: '/categories/footwear' },
+      { label: 'New In', href: '/products?sort=newest' },
+    ],
     footer: [
       { title: 'Shop', links: [{ label: 'All products', href: '/products' }] },
-      { title: 'Help', links: [{ label: 'Order lookup', href: '/orders/lookup' }] },
+      { title: 'Help', links: [{ label: 'Track order', href: '/orders/lookup' }, { label: 'Returns & exchanges', href: '/pages/returns' }] },
     ],
   },
-  seo: { titleTemplate: '%s | ShopNest', defaultTitle: 'ShopNest', keywords: [] },
+  seo: { titleTemplate: '%s | ShopNest', defaultTitle: 'ShopNest', keywords: ['clothing', 'footwear', 'fashion India'] },
   notifications: { adminEmails: ['orders@shopnest.example'] },
 });
 ```
 
 **Rules**
-- All money values in config are **integers in minor units** (499 = 4.99).
+- All money values in config are **integers in minor units** (paise: 4900 = ₹49.00).
+- Tax rates in config are **percent numbers** (`5`, `18`, `0.25`); the engine converts to basis points internally.
+- A payment method/shipping provider is active only if enabled here **and** its env vars are present (`pnpm doctor` reports gaps).
 - `src/config/index.ts` exports `config` (typed, frozen). Import it as `import { config } from '@/config'`.
 - Client components may import `config` (it contains no secrets).
 - Theme colors are injected as CSS variables in the root layout (`--primary`, `--primary-foreground`, `--accent`, `--radius`) and consumed by Tailwind/shadcn tokens.
@@ -271,7 +355,9 @@ export default defineConfig({
 
 ## §4 Environment Variables
 
-Validated in `src/config/env.ts` (Zod, `server-only`). Variables for a provider are **required only when that provider is selected** in `config.providers`. `SKIP_ENV_VALIDATION=1` allowed for CI lint/typecheck only.
+Validated in `src/config/env.ts` (Zod, `server-only`). Variables for a provider are **required only when that provider is selected/enabled** (`config.providers`, `config.payments.<id>.enabled`). `SKIP_ENV_VALIDATION=1` allowed for CI lint/typecheck only.
+
+Local file: `.env` (or `.env.local`) — both gitignored; never commit. Use a **dev** Supabase project locally, never production.
 
 | Var | Required when | Purpose |
 |-----|---------------|---------|
@@ -286,8 +372,11 @@ Validated in `src/config/env.ts` (Zod, `server-only`). Variables for a provider 
 | `LOCAL_STORAGE_DIR` | storage=`local` | Dev only, default `./.storage` |
 | `RESEND_API_KEY`, `EMAIL_FROM` | email=`resend` | |
 | `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS`, `EMAIL_FROM` | email=`smtp` | |
-| `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET` | payments has `stripe` | |
-| `RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET`, `RAZORPAY_WEBHOOK_SECRET` | payments has `razorpay` | |
+| `RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET`, `RAZORPAY_WEBHOOK_SECRET` | `payments.razorpay.enabled` | Key id is sent to the browser via the server payload only |
+| `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET` | `payments.stripe.enabled` (P14) | |
+| `SHIPROCKET_EMAIL`, `SHIPROCKET_PASSWORD` | shipping=`shiprocket` | Shiprocket **API user** (Settings → API), not the main login |
+| `SHIPROCKET_WEBHOOK_TOKEN` | shipping=`shiprocket` | Shared secret sent by Shiprocket in the `x-api-key` header of tracking webhooks |
+| `ALLOW_DB_RESET` | dev only | `true` enables `pnpm db:reset` (refuses when `NODE_ENV=production`) |
 | `GCS_BUCKET_PUBLIC`, `GCS_BUCKET_PRIVATE`, `GCP_PROJECT_ID`, `GOOGLE_APPLICATION_CREDENTIALS` | storage=`gcs` | |
 | `S3_REGION`, `S3_BUCKET_PUBLIC`, `S3_BUCKET_PRIVATE`, `S3_PUBLIC_URL`, `S3_ENDPOINT`, `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY` | storage=`s3` | `S3_ENDPOINT` for R2/MinIO |
 | `CRON_SECRET` | always (prod) | Protects `/api/cron/*` |
@@ -361,15 +450,16 @@ export interface StorageProvider {
 
 ```ts
 // src/core/ports/payment.ts
-export type PaymentProviderId = 'stripe' | 'cod' | 'razorpay';
+export type PaymentProviderId = 'razorpay' | 'cod' | 'stripe';
 export interface CreatePaymentInput {
   orderId: string; orderNumber: string; amount: number; currency: string;
-  customerEmail: string; lineItems: { name: string; unitAmount: number; quantity: number }[];
+  customer: { name: string; email: string; phone: string };
+  lineItems: { name: string; unitAmount: number; quantity: number }[];
   successUrl: string; cancelUrl: string;
 }
 export type CreatePaymentResult =
-  | { kind: 'redirect'; url: string; providerRef: string }               // Stripe Checkout
-  | { kind: 'client'; providerRef: string; clientPayload: unknown }      // Razorpay JS
+  | { kind: 'client'; providerRef: string; clientPayload: unknown }      // Razorpay Checkout.js (default)
+  | { kind: 'redirect'; url: string; providerRef: string }               // Stripe Checkout (P14)
   | { kind: 'offline'; providerRef: null };                              // COD
 export type PaymentEvent =
   | { type: 'payment.succeeded'; eventId: string; providerRef: string; orderId: string; amount: number }
@@ -378,14 +468,15 @@ export type PaymentEvent =
   | { type: 'ignored'; eventId: string };
 export interface PaymentProvider {
   readonly id: PaymentProviderId;
-  readonly label: string;                         // shown at checkout
   createPayment(input: CreatePaymentInput): Promise<CreatePaymentResult>;
+  /** Client-flow providers (Razorpay): verify the browser callback signature. */
+  verifyClientPayment?(payload: unknown): Promise<{ providerRef: string; paymentId: string; orderId: string }>;
   parseWebhook(request: Request): Promise<PaymentEvent>; // MUST verify signature, throw on invalid
-  refund(input: { providerRef: string; amount: number }): Promise<{ refundRef: string }>;
+  refund(input: { providerRef: string; paymentId?: string; amount: number }): Promise<{ refundRef: string }>;
 }
 ```
 
-Factory: `getPayment(id)`, `getEnabledPayments()` (ordered per config).
+Factory: `getPayment(id)`, `getEnabledPayments()` (methods with `enabled: true` in `config.payments`, in key order). Labels and COD rules (fee, min/max order value) come from `config.payments`, not the adapter.
 
 ### §6.3 Email port
 
@@ -397,8 +488,41 @@ export interface EmailProvider { readonly id: 'resend' | 'console' | 'smtp'; sen
 
 Email sending goes through `src/modules/notifications/send.ts` helpers (e.g. `sendOrderConfirmation(order)`) which render React Email templates and never throw into the caller's transaction (errors logged).
 
-### §6.4 Contract tests
-`tests/contracts/<kind>.contract.ts` exports a reusable suite. Every adapter must pass it. Local/console/fake adapters run in CI always; vendor adapters run when their env vars are present.
+### §6.4 Shipping port
+
+```ts
+// src/core/ports/shipping.ts
+export interface Parcel { weightGrams: number; lengthCm: number; breadthCm: number; heightCm: number }
+export interface RateQuote { courierId: string; courierName: string; amount: number; etaDays: number | null; codAvailable: boolean }
+export interface CreateShipmentInput {
+  orderId: string; orderNumber: string; orderDate: Date; paymentMode: 'prepaid' | 'cod'; codAmount: number;
+  shippingAddress: OrderAddress; items: { name: string; sku: string; quantity: number; unitPrice: number; hsn: string | null }[];
+  parcel: Parcel; subTotal: number;
+  manual?: { carrier: string; trackingNumber: string; trackingUrl?: string };   // used by manual adapter
+}
+export interface ShipmentResult { providerShipmentId: string; providerOrderId?: string; awb?: string; courierName?: string; trackingUrl?: string; labelUrl?: string }
+export type ShipmentStatus = 'created' | 'pickup_scheduled' | 'picked_up' | 'in_transit' | 'out_for_delivery' | 'delivered' | 'rto' | 'cancelled' | 'exception';
+export interface TrackingEvent { at: Date; status: ShipmentStatus; location?: string; message: string }
+export type ShippingEvent = { eventId: string; awb: string; status: ShipmentStatus; events: TrackingEvent[] } | { type: 'ignored'; eventId: string };
+export interface ShippingProvider {
+  readonly id: 'manual' | 'shiprocket';
+  checkServiceability(input: { deliveryPincode: string; parcel: Parcel; cod: boolean }): Promise<{ serviceable: boolean; codAvailable: boolean; etaDays: number | null }>;
+  getRates(input: { deliveryPincode: string; parcel: Parcel; cod: boolean; declaredValue: number }): Promise<RateQuote[]>;
+  createShipment(input: CreateShipmentInput): Promise<ShipmentResult>;
+  schedulePickup(providerShipmentId: string): Promise<{ pickupDate: Date | null }>;
+  track(input: { awb: string }): Promise<{ status: ShipmentStatus; events: TrackingEvent[] }>;
+  cancelShipment(input: { providerOrderId?: string; awb?: string }): Promise<void>;
+  parseWebhook(request: Request): Promise<ShippingEvent>;   // MUST verify token, throw on invalid
+}
+```
+
+- **manual** (default): serviceable = valid PIN within `shipping.countries`; rates = `config.shipping.methods`; `createShipment` stores admin-entered carrier/AWB; `track` returns stored data; no webhook.
+- **shiprocket** (P08): REST API, token cached in `integration_tokens`; rates only used when `shipping.rates = 'provider'`.
+- Factory: `getShipping()`.
+- Business code maps `ShipmentStatus` → order transitions (`delivered` ⇒ order `delivered`; `rto` ⇒ admin alert + order event).
+
+### §6.5 Contract tests
+`tests/contracts/<kind>.contract.ts` exports a reusable suite. Every adapter must pass it. Local/console/manual/COD adapters run in CI always; vendor adapters run when their env vars are present.
 
 ---
 
@@ -408,7 +532,8 @@ Email sending goes through `src/modules/notifications/send.ts` helpers (e.g. `se
 - Tables/columns `snake_case`; Drizzle TS fields `camelCase`.
 - PK `id uuid default gen_random_uuid()` — except Better Auth tables (`user`, `session`, `account`, `verification`) which use `text` ids; FKs to `user.id` are `text`.
 - `created_at`, `updated_at` `timestamptz` on every mutable table (helper `timestamps` in `src/db/columns.ts`).
-- **Money = integer minor units** (column type `integer`), currency stored on orders/payments.
+- **Money = integer minor units** (paise, column type `integer`), currency stored on orders/payments.
+- **Tax rates = integer basis points** (`rate_bps`: 5% = 500).
 - Every table calls `.enableRLS()` with **no policies** → Supabase's public REST API cannot read data; app accesses DB as owner via `DATABASE_URL`.
 - Index every FK and every column used in filters/sorts.
 - Never edit an applied migration; add a new one.
@@ -419,13 +544,14 @@ Email sending goes through `src/modules/notifications/send.ts` helpers (e.g. `se
 
 | Table | Columns |
 |-------|---------|
-| `categories` | id, parent_id→categories (null), name, slug (unique), description, image_key, position int, is_active bool, seo_title, seo_description, timestamps |
-| `products` | id, name, slug (unique), short_description, description (markdown), category_id→categories, brand, tags text[], status enum(`draft`,`active`,`archived`), is_featured bool, options jsonb `[{name:'Size',values:['S','M']}]`, rating_avg numeric(2,1) default 0, rating_count int default 0, seo_title, seo_description, search_vector tsvector (generated: name A, tags B, short_description/description C, GIN index), timestamps |
-| `product_variants` | id, product_id→products (cascade), sku (unique), title (e.g. `M / Red`), option_values jsonb `{Size:'M',Color:'Red'}` (GIN), price int, compare_at_price int null, cost_price int null, stock int default 0, weight_grams int null, is_default bool, position int, timestamps |
-| `product_images` | id, product_id→products (cascade), variant_id→product_variants null, storage_key, alt, position int, created_at |
+| `categories` | id, parent_id→categories (null), name, slug (unique), description, image_key, product_type text null (default for new products), size_chart_id→size_charts null (default), position int, is_active bool, seo_title, seo_description, timestamps |
+| `products` | id, name, slug (unique), short_description, description (markdown), category_id→categories, brand, product_type text (key of `config.catalog.productTypes`), gender enum(`men`,`women`,`kids`,`unisex`) null, attributes jsonb (`{material:'Cotton',fit:'Regular',care:'Machine wash'}` — keys from product type), tax_class text null (overrides product type's class), hsn_code text null (overrides class HSN), size_chart_id→size_charts null, country_of_origin text, tags text[] (`non-returnable` blocks returns), status enum(`draft`,`active`,`archived`), is_featured bool, options jsonb `[{name:'Color',values:[{value:'Navy',swatch:'#1F2A44'}]},{name:'Size',values:[{value:'M'}]}]`, rating_avg numeric(2,1) default 0, rating_count int default 0, seo_title, seo_description, search_vector tsvector (generated: name A, brand+tags B, descriptions C; GIN), timestamps |
+| `product_variants` | id, product_id→products (cascade), sku (unique), title (e.g. `Navy / M`), option_values jsonb `{Color:'Navy',Size:'M'}` (GIN), price int (selling price, tax-inclusive when `pricesIncludeTax`), compare_at_price int null (**MRP**), cost_price int null, stock int default 0, weight_grams int null, is_default bool, position int, timestamps |
+| `product_images` | id, product_id→products (cascade), color text null (images per color value; null = all colors), storage_key, alt, position int, created_at |
+| `size_charts` [P01 table, P03 UI] | id, name, product_type, unit enum(`in`,`cm`), columns text[] (e.g. `Size, Chest, Length, Shoulder`), rows jsonb (`string[][]`), image_key null, notes, timestamps |
 | `inventory_movements` | id, variant_id→product_variants, delta int, reason enum(`initial`,`restock`,`sale`,`cancel`,`adjustment`,`return`), reference text null (order id), note, created_by text null, created_at |
 
-> Every product has **≥1 variant**. Simple products have one `is_default` variant with `title='Default'`. Cart and orders always reference `variant_id`.
+> Every product has **≥1 variant**. Simple products have one `is_default` variant with `title='Default'`. Cart and orders always reference `variant_id`. Fashion products typically use options `Color` × `Size`; images attach to a color.
 
 **Auth & customers [P02]**
 
@@ -433,7 +559,7 @@ Email sending goes through `src/modules/notifications/send.ts` helpers (e.g. `se
 |-------|---------|
 | `user` (Better Auth) | id text, name, email, email_verified, image, created_at, updated_at, **role** enum(`customer`,`staff`,`admin`) default customer, **phone**, banned, ban_reason, ban_expires (admin plugin) |
 | `session`, `account`, `verification` | Better Auth managed (generate with Better Auth CLI, then commit as Drizzle schema) |
-| `addresses` | id, user_id→user (cascade), label, full_name, phone, line1, line2, city, state, postal_code, country (ISO-2), is_default_shipping, is_default_billing, timestamps |
+| `addresses` | id, user_id→user (cascade), label, full_name, phone (+91 mobile), line1, line2, landmark, city, state_code (GST state code, §18.2), postal_code (6-digit PIN for IN), country (ISO-2), gstin null (B2B), is_default_shipping, is_default_billing, timestamps |
 
 **Cart [P05]**
 
@@ -446,21 +572,27 @@ Email sending goes through `src/modules/notifications/send.ts` helpers (e.g. `se
 
 | Table | Columns |
 |-------|---------|
-| `orders` | id, order_number text unique (prefix + `order_number_seq`), user_id→user null, email, phone, status enum (§12), payment_status enum(`unpaid`,`pending`,`paid`,`failed`,`refunded`,`partially_refunded`), payment_provider text, currency, subtotal, discount_total, shipping_total, tax_total, total, coupon_code null, shipping_address jsonb, billing_address jsonb, shipping_method jsonb `{id,label,amount}`, customer_note, admin_note, expires_at null, placed_at, cancelled_at, timestamps |
-| `order_items` | id, order_id→orders (cascade), product_id null (set null), variant_id null (set null), product_name, variant_title, sku, image_key, unit_price, quantity, line_total |
-| `payments` | id, order_id→orders, provider, provider_ref, amount, currency, status enum(`pending`,`succeeded`,`failed`,`refunded`,`partially_refunded`), refunded_amount int default 0, raw jsonb, timestamps |
+| `orders` | id, order_number text unique (prefix + `order_number_seq`), user_id→user null, email, phone, status enum (§12), payment_status enum(`unpaid`,`pending`,`paid`,`failed`,`refunded`,`partially_refunded`), payment_provider text, currency, subtotal, discount_total, shipping_total, cod_fee, tax_total, cgst_total, sgst_total, igst_total, total, prices_include_tax bool, coupon_code null, shipping_address jsonb (snapshot incl. state_code), billing_address jsonb, shipping_method jsonb `{id,label,amount,courierId?}`, place_of_supply text (state code), seller_gstin text null, customer_gstin text null, invoice_number text unique null, invoiced_at null, customer_note, admin_note, expires_at null, placed_at, cancelled_at, timestamps |
+| `order_items` | id, order_id→orders (cascade), product_id null (set null), variant_id null (set null), product_name, variant_title, sku, image_key, hsn_code, unit_price, quantity, discount_amount, taxable_value, tax_rate_bps, cgst, sgst, igst, line_total |
+| `payments` | id, order_id→orders, provider, provider_ref (Razorpay order id), provider_payment_id null, amount, currency, status enum(`pending`,`succeeded`,`failed`,`refunded`,`partially_refunded`), refunded_amount int default 0, raw jsonb, timestamps |
 | `payment_events` | id text PK (provider event id), provider, type, received_at, processed_at — webhook idempotency |
-| `order_events` [P07] | id, order_id→orders, type enum(`status_changed`,`payment`,`shipment`,`refund`,`note`,`email`), from_status, to_status, message, actor_id text null, metadata jsonb, created_at |
-| `shipments` [P07] | id, order_id→orders, carrier, tracking_number, tracking_url, shipped_at, delivered_at, timestamps |
+| `document_sequences` [P06] | kind enum(`invoice`,`credit_note`), financial_year text (`26-27`), last_number int; PK(kind, financial_year) — gap-free numbering via row lock |
+| `order_events` [P07] | id, order_id→orders, type enum(`status_changed`,`payment`,`shipment`,`refund`,`return`,`note`,`email`), from_status, to_status, message, actor_id text null, metadata jsonb, created_at |
+| `shipments` [P07, P08] | id, order_id→orders, provider (`manual`/`shiprocket`), provider_shipment_id, provider_order_id, carrier, awb, tracking_url, label_key null, status text (`ShipmentStatus`), tracking_events jsonb, shipped_at, delivered_at, raw jsonb, timestamps |
+| `credit_notes` [P07] | id, number unique, order_id→orders, return_request_id null, amount, taxable_value, cgst, sgst, igst, reason, created_at |
+| `return_requests` [P07⚑returns] | id, order_id→orders, user_id text null, type enum(`return`,`exchange`), status enum(`requested`,`approved`,`rejected`,`pickup_scheduled`,`received`,`refunded`,`exchanged`,`closed`), reason, comment, admin_note, refund_amount int null, refund_method enum(`original`,`bank`,`store_credit`) null, timestamps |
+| `return_items` [P07⚑returns] | id, return_request_id→return_requests (cascade), order_item_id→order_items, quantity, exchange_variant_id→product_variants null, image_keys text[] |
+| `integration_tokens` [P08] | provider text PK, token text, expires_at timestamptz, updated_at — cached API tokens (Shiprocket) |
 
-**Engagement [P08]**
+**Engagement [P09]**
 
 | Table | Columns |
 |-------|---------|
 | `wishlist_items` | id, user_id→user (cascade), product_id→products (cascade), created_at; unique(user_id, product_id) |
-| `reviews` | id, product_id→products (cascade), user_id→user, order_id null, rating smallint (1–5, check), title, body, status enum(`pending`,`approved`,`rejected`), is_verified_purchase bool, timestamps; unique(product_id, user_id) |
+| `reviews` | id, product_id→products (cascade), user_id→user, order_id null, rating smallint (1–5, check), title, body, fit enum(`runs_small`,`true_to_size`,`runs_large`) null, status enum(`pending`,`approved`,`rejected`), is_verified_purchase bool, timestamps; unique(product_id, user_id) |
+| `back_in_stock_requests` | id, variant_id→product_variants (cascade), email, user_id text null, notified_at null, created_at; unique(variant_id, email) |
 
-**Marketing & content [P09]**
+**Marketing & content [P10]**
 
 | Table | Columns |
 |-------|---------|
@@ -470,12 +602,12 @@ Email sending goes through `src/modules/notifications/send.ts` helpers (e.g. `se
 | `banners` | id, title, subtitle, image_key, cta_label, cta_href, position int, is_active, starts_at, ends_at, timestamps |
 | `pages` | id, slug unique, title, body (markdown), is_published, show_in_footer, seo_title, seo_description, timestamps |
 
-**Ops [P10, P11]**
+**Ops [P11, P12]**
 
 | Table | Columns |
 |-------|---------|
-| `audit_logs` [P10] | id, actor_id text, action, entity_type, entity_id, changes jsonb, ip, created_at |
-| `rate_limits` [P11] | key text PK, count int, window_start timestamptz |
+| `audit_logs` [P11] | id, actor_id text, action, entity_type, entity_id, changes jsonb, ip, created_at |
+| `rate_limits` [P12] | key text PK, count int, window_start timestamptz |
 
 ---
 
@@ -487,38 +619,41 @@ Legend: 🔓 public · 👤 signed-in · 🛠 staff/admin · 👑 admin only · 
 
 | Route | Purpose | Phase |
 |-------|---------|-------|
-| `/` 🔓 | Home: banners⚑ or config hero, featured categories, featured, new arrivals, best sellers | 04 |
-| `/products` 🔓 | All products: filters (category, price, in-stock, options), sort, pagination via searchParams | 04 |
+| `/` 🔓 | Home: banners⚑ or config hero, shop-by-gender tiles, featured categories, featured, new arrivals, best sellers | 04 |
+| `/products` 🔓 | All products: filters (category, gender, product type, size, color, brand, price, discount %, in-stock), sort, pagination via searchParams | 04 |
 | `/categories/[...slug]` 🔓 | Category listing (same filters) + subcategories | 04 |
-| `/products/[slug]` 🔓 | PDP: gallery, variant picker, price, stock, add to cart, reviews⚑, related, recently viewed⚑ | 04 |
+| `/products/[slug]` 🔓 | PDP: color-aware gallery, color swatches, size selector + size guide, MRP/price/% off "inclusive of all taxes", pincode delivery check, add to cart, details/attributes, seller & origin info, reviews⚑, related, recently viewed⚑, notify-me⚑ | 04 |
 | `/search?q=` 🔓 | Full-text search results | 04 |
 | `/cart` 🔓 | Cart page | 05 |
 | `/checkout` 🔓/👤 | Checkout (guest only if `guestCheckout`) | 06 |
 | `/checkout/success?order=` 🔓 | Confirmation (polls while payment pending) | 06 |
-| `/orders/lookup` 🔓 | Guest order lookup (number + email) | 07 |
-| `/wishlist` 👤⚑ | Wishlist | 08 |
-| `/pages/[slug]` 🔓⚑ | CMS page | 09 |
-| `/contact` 🔓⚑ | Contact form (cmsPages) | 09 |
-| `/newsletter/confirm`, `/newsletter/unsubscribe` 🔓⚑ | Double opt-in / unsubscribe | 09 |
+| `/orders/lookup` 🔓 | Guest order lookup / track order (number + email or phone) | 07 |
+| `/wishlist` 👤⚑ | Wishlist | 09 |
+| `/pages/[slug]` 🔓⚑ | CMS page (about, returns policy, privacy, terms, shipping, grievance) | 10 |
+| `/contact` 🔓⚑ | Contact form (cmsPages) | 10 |
+| `/newsletter/confirm`, `/newsletter/unsubscribe` 🔓⚑ | Double opt-in / unsubscribe | 10 |
 
 **Auth `(auth)`:** `/sign-in`, `/sign-up`, `/forgot-password`, `/reset-password`, `/verify-email` [02]
 
-**Account `/account` 👤:** `/account` (profile), `/account/addresses`, `/account/orders`, `/account/orders/[number]`, `/account/security` [02, 07]; `/account/wishlist`⚑ redirects to `/wishlist` [08]
+**Account `/account` 👤:** `/account` (profile), `/account/addresses`, `/account/orders`, `/account/orders/[number]` (+ invoice), `/account/returns`⚑ (list + new request from an order), `/account/security` [02, 07]; `/account/wishlist`⚑ redirects to `/wishlist` [09]
 
 **Admin `/admin` 🛠**
 
 | Route | Phase |
 |-------|-------|
-| `/admin` dashboard | 03 (shell), 10 (KPIs) |
+| `/admin` dashboard | 03 (shell), 11 (KPIs) |
 | `/admin/products`, `/new`, `/[id]` | 03 |
 | `/admin/categories`, `/new`, `/[id]` | 03 |
+| `/admin/size-charts`, `/new`, `/[id]` | 03 |
 | `/admin/inventory` | 03 |
-| `/admin/orders`, `/[id]`, `/[id]/invoice` | 07 |
+| `/admin/orders`, `/[id]`, `/[id]/invoice` (GST tax invoice), `/[id]/packing-slip` | 07 |
+| `/admin/returns`⚑, `/[id]` | 07 |
+| `/admin/shipments` (AWB, labels, pickup, tracking) | 08 |
 | `/admin/customers` 👑, `/[id]` | 07 |
-| `/admin/reviews` ⚑ | 08 |
-| `/admin/coupons` 👑⚑, `/admin/banners`⚑, `/admin/pages`⚑, `/admin/newsletter`⚑ | 09 |
-| `/admin/reports` | 10 |
-| `/admin/audit-log` 👑, `/admin/settings` 👑 (read-only config + provider health) | 10 |
+| `/admin/reviews` ⚑ | 09 |
+| `/admin/coupons` 👑⚑, `/admin/banners`⚑, `/admin/pages`⚑, `/admin/newsletter`⚑ | 10 |
+| `/admin/reports`, `/admin/reports/gst` 👑 | 11 |
+| `/admin/audit-log` 👑, `/admin/settings` 👑 (read-only config + provider health) | 11 |
 
 **API `/api`**
 
@@ -527,9 +662,12 @@ Legend: 🔓 public · 👤 signed-in · 🛠 staff/admin · 👑 admin only · 
 | `/api/auth/[...all]` | Better Auth handler | 02 |
 | `/api/health` | DB + storage + email provider check (no secrets in output) | 01 |
 | `/api/search/suggest?q=` | Header search suggestions | 04 |
-| `/api/webhooks/[provider]` | Payment webhooks → `getPayment(provider).parseWebhook()` | 06 |
+| `/api/shipping/serviceability?pincode=` | PDP/checkout delivery check via `getShipping()` | 04 (manual), 08 (Shiprocket) |
+| `/api/webhooks/[provider]` | Payment webhooks → `getPayment(provider).parseWebhook()` (`razorpay`) | 06 |
+| `/api/webhooks/shipping/[provider]` | Shipping tracking webhooks → `getShipping().parseWebhook()` | 08 |
 | `/api/cron/expire-orders` | Cancel expired `pending_payment` orders, restock (Bearer `CRON_SECRET`) | 06 |
-| `/api/cron/cleanup` | Delete stale guest carts (>30d), old rate-limit rows | 11 |
+| `/api/cron/sync-shipments` | Poll tracking for active shipments (webhook fallback) | 08 |
+| `/api/cron/cleanup` | Delete stale guest carts (>30d), old rate-limit rows | 12 |
 
 ---
 
@@ -583,9 +721,9 @@ export const updateProduct = defineAction(
 | Capability | customer | staff | admin |
 |------------|:--:|:--:|:--:|
 | Storefront, own account/orders | ✓ | ✓ | ✓ |
-| Admin: products, categories, inventory, orders, reviews, banners, pages | | ✓ | ✓ |
-| Admin: customers, roles, coupons, newsletter export, audit log, settings | | | ✓ |
-| Refunds | | | ✓ |
+| Admin: products, categories, size charts, inventory, orders, shipments, returns, reviews, banners, pages | | ✓ | ✓ |
+| Admin: customers, roles, coupons, newsletter export, GST reports, audit log, settings | | | ✓ |
+| Refunds, credit notes | | | ✓ |
 
 - First admin is created by `pnpm setup` / `pnpm create-admin` from `ADMIN_EMAIL` / `ADMIN_PASSWORD`.
 
@@ -594,42 +732,56 @@ export const updateProduct = defineAction(
 ## §11 Pricing, Checkout & Payments Flow
 
 ### §11.1 Pricing engine (pure, unit-tested)
-`src/modules/checkout/pricing.ts`
+`src/modules/checkout/pricing.ts` — composes `src/modules/tax/engine.ts` (§18.3). No DB access.
 
 ```ts
-calculateTotals({ lines, shippingMethodId, discount, config }) => {
-  subtotal, discountTotal, shippingTotal, taxTotal, total
+calculateTotals({ lines, shipping: { amount }, discount, paymentMethod, placeOfSupply, config }) => {
+  lines: [{ ...line, discountAmount, taxableValue, taxRateBps, cgst, sgst, igst, lineTotal }],
+  subtotal, discountTotal, shippingTotal, codFee, taxTotal, cgstTotal, sgstTotal, igstTotal, total,
+  shippingTax: { taxableValue, rateBps, cgst, sgst, igst },
 }
 ```
-Order: subtotal → discount (coupons⚑, capped at subtotal) → shipping (method amount, 0 if `freeOver` reached on discounted subtotal, 0 if coupon `free_shipping`) → tax (`rate` on discounted subtotal + shipping; if `inclusive`, tax is extracted not added) → total. All integer math; round half-up per step. **Server always recomputes; client totals are display-only.**
+Steps:
+1. `subtotal` = Σ unitPrice × qty (prices as listed; inclusive if `pricesIncludeTax`).
+2. `discount` (coupons⚑) capped at eligible subtotal, **allocated to lines pro-rata** (largest-remainder so the sum is exact).
+3. Per line: tax engine on (unit price − per-unit discount) → slab rate, taxable value, CGST/SGST or IGST.
+4. Shipping: flat method amount or provider quote; 0 if `freeOver` ≤ discounted subtotal or coupon `free_shipping`. Taxed per `gst.shippingTax`.
+5. COD fee (`payments.cod.fee`) if method = COD; taxed like shipping.
+6. `total` = (inclusive) Σ lineTotals + shipping + codFee, or (exclusive) taxable sums + all taxes.
 
-### §11.2 Place order sequence
+All integer paise; round half-up per line. **Server always recomputes; client totals are display-only.** `placeOfSupply` = shipping address `state_code`; before an address is chosen, preview assumes intra-state.
+
+### §11.2 Place order sequence (Razorpay default)
 
 ```mermaid
 sequenceDiagram
-  participant U as Customer
+  participant U as Browser
   participant A as placeOrder action
   participant DB as Postgres
-  participant P as PaymentProvider
+  participant R as Razorpay
   U->>A: submit checkout form
-  A->>DB: load cart + variants, validate stock/prices
+  A->>DB: load cart + variants, validate stock/prices, COD rules, serviceability
   A->>A: calculateTotals()
-  A->>DB: TX: insert order(pending_payment) + items, decrement stock (WHERE stock >= qty), coupon redemption
-  A->>P: createPayment()
-  alt redirect (Stripe)
-    A-->>U: redirect to provider
-    P->>DB: webhook /api/webhooks/stripe → payment.succeeded → order confirmed, payment_status paid
-  else offline (COD)
-    A->>DB: order confirmed, payment_status pending
+  A->>DB: TX: insert order(pending_payment) + items (tax snapshot), decrement stock (WHERE stock >= qty), coupon redemption
+  alt Razorpay
+    A->>R: create Razorpay Order (amount paise, receipt = order number)
+    A-->>U: clientPayload {keyId, razorpayOrderId, amount, prefill, theme}
+    U->>R: Checkout.js (UPI / card / netbanking / wallet)
+    R-->>U: handler(razorpay_payment_id, razorpay_order_id, razorpay_signature)
+    U->>A: verifyRazorpayPayment action → HMAC check → order confirmed, paid
+    R->>DB: webhook payment.captured / order.paid (idempotent, same result)
+  else COD
+    A->>DB: order confirmed, payment_status pending, cod_fee applied
   end
-  A->>DB: clear cart
+  A->>DB: on confirmed: issue invoice number (document_sequences), clear cart
   A-->>U: /checkout/success?order=...
 ```
 
 - Stock decrement uses a conditional `UPDATE ... SET stock = stock - $qty WHERE id = $id AND stock >= $qty` (skip check if `allowBackorder`); 0 rows → abort TX with `OutOfStockError`.
-- `expires_at = now + pendingOrderTtlMinutes`. Cron cancels expired orders and restocks.
-- Stripe cancel URL → cancel order, restock, restore items to cart.
-- Webhooks: verify signature → insert `payment_events` (PK conflict ⇒ already processed, return 200) → apply event → 200.
+- `expires_at = now + pendingOrderTtlMinutes`. Cron cancels expired orders and restocks. Razorpay modal dismissed → order stays `pending_payment` with a "Retry payment" button until expiry; "Cancel" restores cart.
+- COD allowed only if `payments.cod.enabled`, total within `minOrderValue..maxOrderValue`, and shipping provider reports `codAvailable` for the PIN.
+- Webhooks: verify signature → insert `payment_events` (PK conflict ⇒ already processed, return 200) → apply event → 200. Client verification and webhook are both idempotent on order state.
+- Invoice number issued once, when the order first becomes `confirmed` (§18.4).
 - Order confirmation email is sent after commit (never inside the TX).
 
 ---
@@ -654,7 +806,32 @@ stateDiagram-v2
 
 - Transition table lives in `src/modules/orders/state.ts` (`canTransition(from, to)`), unit-tested. All status changes go through `ordersService.transition()` which writes `order_events`, restocks on cancel, triggers refunds/emails.
 - Partial refunds keep status, set `payment_status = partially_refunded`.
-- COD: admin marks paid (`payment_status: pending → paid`), typically at delivery.
+- COD: admin marks paid (`payment_status: pending → paid`), typically at delivery (or automatically when Shiprocket reports COD remitted — out of scope v1).
+- Shipping provider status `delivered` ⇒ order `delivered` (P08). `rto` (return to origin) ⇒ order event + admin alert; admin then cancels/refunds.
+- Every refund creates a **credit note** (§18.4).
+
+### §12.1 Returns & exchanges (⚑ `returns`)
+
+```mermaid
+stateDiagram-v2
+  [*] --> requested
+  requested --> approved
+  requested --> rejected
+  approved --> pickup_scheduled
+  pickup_scheduled --> received
+  approved --> received: customer self-ships
+  received --> refunded: type=return
+  received --> exchanged: type=exchange (new zero-value order for replacement variant)
+  refunded --> closed
+  exchanged --> closed
+  rejected --> [*]
+  closed --> [*]
+```
+
+- Eligible: order `delivered`, within `featureOptions.returns.windowDays` of `delivered_at` (IST days), product not tagged `nonReturnableTag`, quantity ≤ delivered − already returned.
+- Exchange = same product, different size/color, stock reserved at approval; creates a linked replacement order (total 0) through the normal order pipeline.
+- Refund for prepaid → payment adapter `refund`; for COD → `bank` (manual, admin records UTR) or `store_credit` (future). Restock on `received`.
+- Transition map in `src/modules/returns/state.ts`, tested like orders.
 
 ---
 
@@ -664,8 +841,10 @@ stateDiagram-v2
 - **Tokens:** CSS variables from `config.theme` (`--primary`, `--primary-foreground`, `--accent`, `--radius`) + shadcn neutral palette; dark mode via `next-themes` when `theme.darkMode`.
 - **Fonts:** `src/config/fonts.ts` maps keys (`inter`, `poppins`, `manrope`, `dm-sans`) to `next/font/google` instances (next/font needs static calls).
 - **Breakpoints:** mobile-first; product grid 2 cols (mobile) → 3 (md) → 4 (lg).
-- **Storefront components:** `Header` (logo, nav, search, account, wishlist⚑, cart badge), `MobileNav` (Sheet), `Footer`, `ProductCard`, `ProductGrid`, `Price` (sale + compare-at), `VariantPicker`, `Gallery`, `QuantityStepper`, `CartDrawer`, `Rating`⚑, `Breadcrumbs`, `EmptyState`, `Pagination`, `FilterSidebar` (Sheet on mobile).
-- **Admin components:** `AdminShell` (sidebar from registry, topbar), `PageHeader`, `DataTable` (server-driven search/sort/pagination via URL), `FormSection`, `ImageUploader` (drag-reorder), `ConfirmDialog`, `StatusBadge`, `KpiCard`, `Chart`.
+- **Storefront components:** `Header` (logo, gender/category nav, search, account, wishlist⚑, cart badge), `MobileNav` (Sheet), `Footer` (incl. legal: business name, grievance officer), `ProductCard` (image swaps to 2nd image on hover, color dots, MRP strike + % off), `ProductGrid`, `Price` (selling price, MRP strikethrough, `% off`, "Inclusive of all taxes" when `pricesIncludeTax`), `ColorSwatches`, `SizeSelector` (buttons; out-of-stock sizes struck through; "Only N left"), `SizeGuideDialog` (size chart table + image), `PincodeChecker`, `Gallery`, `QuantityStepper`, `CartDrawer`, `Rating`⚑, `Breadcrumbs`, `EmptyState`, `Pagination`, `FilterSidebar` (Sheet on mobile; size/color chips).
+- **Admin components:** `AdminShell` (sidebar from registry, topbar), `PageHeader`, `DataTable` (server-driven search/sort/pagination via URL), `FormSection`, `ImageUploader` (drag-reorder, assign color), `VariantMatrix` (Color × Size grid for price/stock/SKU), `ConfirmDialog`, `StatusBadge`, `KpiCard`, `Chart`.
+- **Documents:** printable `InvoiceDocument` / `CreditNoteDocument` / `PackingSlip` (A4, `@media print`), shared by admin and customer views.
+- **Formatting:** money only via `formatMoney` (₹, Indian digit grouping); dates only via `formatDate`/`formatDateTime` (IST, e.g. `29 Dec 2026, 4:30 pm`).
 - **States:** every data view has loading (skeleton), empty, and error states. Toasts (sonner) for action results.
 - **Accessibility:** WCAG 2.1 AA, visible focus, labels on all inputs, alt text required on product images (admin enforces).
 
@@ -673,7 +852,7 @@ stateDiagram-v2
 
 ## §14 Caching & Performance
 
-- Cache tags defined only in `src/lib/cache-tags.ts`: `catalog`, `product:<id>`, `category:<id>`, `banners`, `pages`, `page:<slug>`.
+- Cache tags defined only in `src/lib/cache-tags.ts`: `catalog`, `product:<id>`, `category:<id>`, `size-chart:<id>`, `banners`, `pages`, `page:<slug>`.
 - Storefront reads are cached with tags (use the caching API of the installed Next.js version); every admin mutation revalidates the matching tags in the action.
 - Cart, checkout, account, admin: dynamic, uncached.
 - Images: `next/image` with `remotePatterns` from the active storage adapter's `publicHost`; uploads converted to WebP via `sharp`, max 2000px.
@@ -688,9 +867,10 @@ stateDiagram-v2
 - Secrets only in env, read only through `src/config/env.ts` (`server-only`).
 - RLS enabled on all tables (no policies). `scripts/doctor.ts` fails if any table lacks RLS.
 - Uploads: allow-list MIME (`image/jpeg|png|webp|avif`), max 5 MB, verify magic bytes with `sharp` metadata, re-encode, random UUID keys.
-- Webhooks: signature verification in adapter, idempotency table.
+- Webhooks: signature verification in adapter (Razorpay `X-Razorpay-Signature` HMAC-SHA256 of raw body; Shiprocket token header compared in constant time), idempotency table.
+- Razorpay client callback: verify `HMAC_SHA256(razorpay_order_id + "|" + razorpay_payment_id, KEY_SECRET)` with `timingSafeEqual`; amount re-checked against our order.
 - Cron routes: `Authorization: Bearer ${CRON_SECRET}`.
-- Rate limits (P11): sign-in/up (Better Auth), contact form, newsletter, review submit, place order, search suggest.
+- Rate limits (P12): sign-in/up (Better Auth), contact form, newsletter, review submit, place order, pincode check, order lookup, search suggest.
 - Security headers in `next.config.ts`: CSP, HSTS, X-Content-Type-Options, Referrer-Policy, Permissions-Policy, frame-ancestors none.
 - Markdown rendered with sanitization (`rehype-sanitize`); no `dangerouslySetInnerHTML` except JSON-LD.
 - Order lookup / success page require order number **and** matching email or session ownership.
@@ -701,14 +881,14 @@ stateDiagram-v2
 
 | Layer | Tool | What |
 |-------|------|------|
-| Unit | Vitest | pricing, order state machine, money, slug, schemas, config validation |
-| Integration | Vitest + test Postgres | services (catalog, cart, checkout, orders) |
-| Contract | Vitest | every adapter vs its port suite (§6.4) |
-| E2E | Playwright | browse → cart → guest COD checkout → admin ships → customer sees shipped; feature flags off smoke |
+| Unit | Vitest | tax engine (GST slabs, inclusive/exclusive, CGST/SGST/IGST split), pricing, order & return state machines, money, datetime (IST, FY), India validators (PIN, mobile, GSTIN checksum), amount-in-words, schemas, config validation |
+| Integration | Vitest + test Postgres | services (catalog, cart, checkout, orders, returns, invoice numbering under concurrency) |
+| Contract | Vitest | every adapter vs its port suite (§6.5) |
+| E2E | Playwright | browse → size/color → cart → guest COD checkout → admin ships → customer tracks; Razorpay test-mode checkout; feature flags off smoke |
 
-**Definition of done for any task:** `pnpm lint && pnpm typecheck && pnpm test` pass; `pnpm build` passes at phase end; docs updated per AGENTS.md §Doc protocol.
+**Definition of done for any task:** `pnpm lint && pnpm typecheck && pnpm test` pass; `pnpm build` passes at phase end; docs updated per AGENTS.md §Doc protocol; new reusable code listed in §19.
 
-Test DB: local Postgres via `docker compose up db` or a separate Supabase project; `TEST_DATABASE_URL`.
+Test DB: the dev Supabase project from `.env` is disposable (`pnpm db:reset` with `ALLOW_DB_RESET=true`); integration tests use `TEST_DATABASE_URL` if set, else skip. Local alternative: `docker compose up db`.
 
 ---
 
@@ -725,4 +905,118 @@ Test DB: local Postgres via `docker compose up db` or a separate Supabase projec
 | D7 | 2026-12-29 | Every product has ≥1 variant | One code path for cart/orders/stock |
 | D8 | 2026-12-29 | Optional-feature tables always migrated | Linear migrations; flags only hide UI/actions |
 | D9 | 2026-12-29 | Branding/settings in `site.config.ts` (file), not DB | Simple, versioned, type-safe; admin settings page is read-only |
-| D10 | 2026-12-29 | Stripe Checkout (hosted) + COD first; Razorpay in P13 | Lowest PCI scope; region gateways via adapter |
+| D10 | 2026-12-29 | ~~Stripe + COD first; Razorpay in P13~~ → superseded by D11 | — |
+| D11 | 2026-12-29 | India launch: **Razorpay + COD in P06** (each toggled in `config.payments`); Stripe moved to P14 | Target market India; UPI/netbanking needed |
+| D12 | 2026-12-29 | Localization block (`country`, `currency`, `locale`, `timezone`) — INR / en-IN / Asia/Kolkata | IST everywhere for display, reports, financial year |
+| D13 | 2026-12-29 | Tax as a module with `mode: gst \| simple \| none`; GST classes + price-slabs in config | GST rates change (e.g. 2025 rationalisation) → edit config, not code |
+| D14 | 2026-12-29 | Prices GST-inclusive by default (`pricesIncludeTax: true`); `compare_at_price` = MRP | Indian retail convention (MRP inclusive of all taxes) |
+| D15 | 2026-12-29 | `ShippingProvider` port; `manual` default, Shiprocket adapter in new **P08**, disabled until `providers.shipping = 'shiprocket'` | Courier aggregator optional; manual AWB works day one |
+| D16 | 2026-12-29 | Phases renumbered: old 08–13 → 09–14 | Inserted P08 Shipping (Shiprocket) |
+| D17 | 2026-12-29 | Fashion catalog: product types (apparel/footwear/accessories) in config; Color × Size variants; images per color; size charts table | Clothing & shoe store launch |
+| D18 | 2026-12-29 | Invoice/credit-note numbers per Indian FY via `document_sequences` row lock, ≤ 16 chars | GST invoice rules; gap-free |
+| D19 | 2026-12-29 | Returns & exchanges as optional module (`returns`) in P07 | Size exchanges are core to fashion in India |
+| D20 | 2026-12-29 | Shared Code Catalog (§19) + rule of two | Avoid duplicate helpers; cheap discovery for AI |
+
+---
+
+## §18 India Localization & GST
+
+### §18.1 Localization
+- `config.localization`: `country 'IN'`, `currency 'INR'`, `locale 'en-IN'`, `timezone 'Asia/Kolkata'`.
+- DB stores `timestamptz` (UTC). **Display** only via `src/lib/datetime.ts` (`formatDate`, `formatDateTime`, `formatRelative`) using `Intl.DateTimeFormat(locale, { timeZone })` — never `toLocaleString()` without tz (servers run in UTC).
+- **Day boundaries** (reports, "today", return windows) computed in IST: SQL `date_trunc('day', created_at AT TIME ZONE 'Asia/Kolkata')`; helper `startOfDayInTz(date)`.
+- **Financial year** April–March in IST: `financialYear(date) → '26-27'`.
+- Cron schedules in `vercel.json` are UTC (IST = UTC+5:30); comment the IST time next to each.
+- Money: paise; `formatMoney(4900)` → `₹49.00`, Indian grouping `₹1,23,456.00`. Option `{ hideZeroDecimals: true }` for listings (`₹999`).
+
+### §18.2 Indian reference data & validation (`src/lib/india/`)
+- `states.ts`: `INDIAN_STATES` = 28 states + 8 UTs `{ gstCode: '29', iso: 'KA', name: 'Karnataka', type: 'state' | 'ut' }`; `getStateByGstCode()`. Addresses store `state_code` = GST code.
+- `validators.ts` (Zod): `pincodeSchema` `^[1-9][0-9]{5}$`; `indianMobileSchema` accepts `98765 43210`, `+91…`, `0…` → normalizes to `+919876543210` (`^[6-9]\d{9}$`); `gstinSchema` `^[0-9]{2}[A-Z]{5}[0-9]{4}[A-Z][1-9A-Z]Z[0-9A-Z]$` + mod-36 checksum + first two digits must be a valid state code.
+- `words.ts`: `amountInWordsINR(paise)` → `Rupees One Lakh Twenty-Three Thousand Four Hundred Fifty-Six and Fifty Paise Only` (lakh/crore system) for invoices.
+
+### §18.3 Tax engine (`src/modules/tax/`)
+Pure functions, no DB. `engine.ts` exports `resolveTaxClass(product, config)`, `calculateLineTax({ unitPrice, quantity, discountPerUnit, taxClass, placeOfSupply, config })`, `splitGst(taxPaise, intraState)`, `calculateChargeTax(amount, lineRates, config)` (shipping/COD fee).
+
+| Rule | Detail |
+|------|--------|
+| Mode | `tax.mode='gst'` → this section; `'simple'` → single `tax.simple.rate`; `'none'` → zero tax |
+| Unregistered | `gst.gstin` empty → zero GST, documents titled "Bill of Supply"; `pnpm doctor` warns in production |
+| Class resolution | `product.tax_class` → `productTypes[product.product_type].taxClass` → `gst.defaultClass` |
+| HSN | `product.hsn_code` ?? class `hsn` |
+| Slab selection | Per **unit** after discount. Iterate slabs ascending: taxable = inclusive ? `round(net × 100 / (100 + rate))` : `net`; choose first slab where `taxable ≤ upToUnitValue` (last slab has no limit) |
+| Inclusive | `taxable = round(gross × 10000 / (10000 + rateBps))`, `tax = gross − taxable` |
+| Exclusive | `tax = round(taxable × rateBps / 10000)` |
+| Intra vs inter | `placeOfSupply === gst.stateCode` → `cgst = floor(tax/2)`, `sgst = tax − cgst`; else `igst = tax` |
+| Shipping / COD fee | `shippingTax.mode='highest_item_rate'` → highest line rate in cart; `'fixed'` → given rate. Same inclusive/exclusive rule |
+| Rounding | Half-up per line in paise; order totals = sums of line values (no re-rounding) |
+| Snapshot | Every order item stores `hsn_code`, `tax_rate_bps`, `taxable_value`, `cgst/sgst/igst` — invoices never recompute |
+
+> Example rates in `site.config.ts` follow the Sept-2025 GST rationalisation (apparel & footwear: 5% up to ₹2,500 per unit, 18% above). **Verify with a CA before launch**; changing them is config-only and affects new orders only.
+
+### §18.4 Invoices & credit notes
+- **Tax invoice** issued when an order first becomes `confirmed`: number `${invoicePrefix}/${fy}/${seq6}` (e.g. `SN/26-27/000123`, ≤ 16 chars), from `document_sequences` with `SELECT … FOR UPDATE` inside the TX (gap-free, unique per FY).
+- **Credit note** on every refund (cancel after payment, return, partial refund): `${invoicePrefix}C/${fy}/${seq6}`; stores reversed taxable value and taxes pro-rata to refunded items.
+- Document content: seller legal name, address, GSTIN, buyer name/address/GSTIN (if B2B), place of supply (state name + code), invoice no/date (IST), per item: description, HSN, qty, unit price, discount, taxable value, rate, CGST/SGST or IGST, total; shipping/COD fee lines; totals; amount in words; "Bill of Supply" variant if unregistered; signature line (`legal.businessName`).
+- Rendered by shared `InvoiceDocument` / `CreditNoteDocument` (§19); printable HTML (browser "Save as PDF"). Server PDF generation is out of scope v1.
+- Out of scope: e-invoicing (IRN/QR), e-way bills (Shiprocket can generate them for >₹50,000 consignments).
+
+### §18.5 GST reports (P11)
+`/admin/reports/gst?fy=26-27&month=04` (admin): B2C summary by place-of-supply state & rate, B2B invoice list (customer GSTIN), HSN summary (qty, taxable, taxes), credit notes, document number ranges — CSV export each, formatted for the store's CA to file GSTR-1/3B.
+
+---
+
+## §19 Shared Code Catalog
+
+> **Read before writing any helper, component, hook or schema.** If it exists here, import it. If you need something new that 2+ modules will use, create it in the shared location, give the file a one-line header comment (`/** Purpose. Usage: … */`) and a one-line TSDoc on each export, and **add a row here in the same change**. Module-only code stays in the module until a second module needs it (rule of two) — then move it here.
+
+**Pure helpers — `src/lib/`** (safe on client and server unless marked 🔒 server-only)
+
+| Path | Exports | Use for | Phase |
+|------|---------|---------|-------|
+| `lib/utils.ts` | `cn`, `slugify`, `absoluteUrl` | classNames, slugs, absolute links | 00 |
+| `lib/money.ts` | `formatMoney`, `toMinor`, `fromMinor`, `percentOff` | All money display/convert; MRP % off | 00 |
+| `lib/datetime.ts` | `formatDate`, `formatDateTime`, `formatRelative`, `startOfDayInTz`, `financialYear`, `addDaysInTz` | All date display & IST day math | 00 |
+| `lib/color.ts` | `hexToCssColor` | Theme CSS vars | 00 |
+| `lib/india/states.ts` | `INDIAN_STATES`, `getStateByGstCode` | State selects, place of supply | 00 |
+| `lib/india/validators.ts` | `pincodeSchema`, `indianMobileSchema`, `gstinSchema`, `normalizeMobile` | Address/phone/GSTIN validation | 00 |
+| `lib/india/words.ts` | `amountInWordsINR` | Invoices | 00 |
+| `lib/validation.ts` | `emailSchema`, `uuidSchema`, `moneyInputSchema` (₹ string → paise), `paginationSchema`, `addressSchema` | Shared Zod schemas — never redefine | 00, 02 |
+| `lib/logger.ts` | `logger` | Logging | 00 |
+| `lib/action.ts` 🔒 | `defineAction`, `ActionResult` | Every mutation | 02 |
+| `lib/list-params.ts` | `parseListParams` | URL list state (search/sort/page) | 03 |
+| `lib/db-helpers.ts` 🔒 | `paginate`, `nextDocumentNumber(tx, kind, date)`, `decrementIfAvailable` | Pagination, FY sequences, conditional stock/usage updates | 03, 06 |
+| `lib/cache-tags.ts` | `tags.*` | Cache tags | 03 |
+| `lib/storage-keys.ts` | `productImageKey`, `categoryImageKey`, `bannerImageKey`, `sizeChartImageKey`, `returnImageKey` | Storage keys | 01 |
+| `lib/images.ts` 🔒 | `processImageUpload` | Validate + WebP convert uploads | 01 |
+| `lib/rate-limit.ts` 🔒 | `rateLimit` | Throttling | 12 |
+
+**Domain engines (pure)**
+
+| Path | Exports | Use for | Phase |
+|------|---------|---------|-------|
+| `modules/tax/engine.ts` | `resolveTaxClass`, `calculateLineTax`, `splitGst`, `calculateChargeTax`, `reverseTax` | All tax math (§18.3), credit-note reversal | 06, 07 |
+| `modules/checkout/pricing.ts` | `calculateTotals`, `allocateDiscount` | Cart/checkout/order totals | 06 |
+| `modules/orders/state.ts` | `canTransition`, `nextActions` | Order status UI + guards | 06 |
+| `modules/returns/state.ts` | `canTransition` | Return status | 07 |
+| `modules/catalog/variants.ts` | `generateVariants`, `resolveVariant`, `availableSizesForColor` | Admin matrix, PDP picker | 03 |
+
+**Hooks — `src/hooks/`**
+
+| Path | Use for | Phase |
+|------|---------|-------|
+| `useActionForm.ts` | RHF + Zod + defineAction result → field errors + toast | 03 |
+| `useDebounce.ts` | Search, pincode input | 04 |
+| `useUrlState.ts` | Read/update searchParams (filters, tabs) | 04 |
+
+**Components — `src/components/shared/`**
+
+| Path | Components | Phase |
+|------|-----------|-------|
+| `forms/` | `FormInput`, `FormTextarea`, `FormSelect`, `FormCheckbox`, `MoneyInput` (₹ ↔ paise), `PhoneInput` (+91), `PincodeInput`, `StateSelect`, `GstinInput`, `AddressForm` (account + checkout + admin) | 02 |
+| `admin/` | `PageHeader`, `DataTable`, `FormSection`, `SubmitButton`, `ConfirmDialog`, `StatusBadge`, `ImageUploader`, `KpiCard`, `DateRangePicker` | 03, 11 |
+| `storefront/` | `ProductCard`, `ProductGrid`, `Price`, `ColorSwatches`, `SizeSelector`, `SizeGuideDialog`, `PincodeChecker`, `Rating`, `Breadcrumbs`, `Pagination`, `EmptyState`, `JsonLd` | 04 |
+| `documents/` | `InvoiceDocument`, `CreditNoteDocument`, `PackingSlip` | 07 |
+
+**Email building blocks — `src/emails/components/`:** `EmailLayout`, `EmailButton`, `OrderItemsTable`, `AddressBlock` (P01, P06).
+
+**Test helpers — `tests/helpers/`:** `withConfig(overrides)` (config override), `db.ts` (test DB + `resetDb`), `factories.ts` (`createProduct`, `createVariant`, `createUser`, `createOrder`), `contracts/*` suites (P00–P06).

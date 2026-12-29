@@ -11,7 +11,7 @@ A reliable cart for guests and signed-in users: cookie-identified guest carts, u
 ## Scope
 
 **In:** `carts`/`cart_items` tables, cart service + actions, cookie identity, merge, add-to-cart on PDP/cards, drawer, `/cart` page, header badge.
-**Out:** coupons in cart (P09), shipping/tax estimates (P06 shows them at checkout; cart shows subtotal only).
+**Out:** coupons in cart (P10), shipping/tax breakdown (P06 shows them at checkout; cart shows subtotal + savings only).
 
 ## Tasks
 
@@ -24,7 +24,8 @@ A reliable cart for guests and signed-in users: cookie-identified guest carts, u
 - **Merge:** after sign-in (Better Auth `hooks.after` on sign-in/sign-up, or lazily in `getCurrentCart` when both exist): move guest items into user cart (sum quantities, cap at stock), delete guest cart, clear cookie.
 
 ### 05.3 Service (`src/modules/cart/service.ts`)
-- `getCartView()` → `{ id, lines: [{ id, variantId, productName, variantTitle, slug, imageUrl, unitPrice, compareAtPrice, quantity, lineTotal, maxQuantity, available }], itemCount, subtotal, warnings: string[] }`. Prices read live from variants; warnings when a variant is out of stock, archived, or qty reduced.
+- `getCartView()` → `{ id, lines: [{ id, variantId, productName, brand, color, size, slug, imageUrl (color image), unitPrice, mrp, quantity, lineTotal, maxQuantity, available }], itemCount, subtotal, mrpTotal, savings, warnings: string[] }`. Prices read live from variants; warnings when a variant is out of stock, archived, or qty reduced.
+- `changeSize(lineId, newVariantId)` — swap size/color in place (same product), respecting stock.
 - `addItem(variantId, qty)`, `updateQuantity(lineId, qty)` (0 = remove), `removeItem(lineId)`, `clear()`, `validateForCheckout()` → throws if any line unavailable.
 - Quantity cap: min(stock, 99) unless backorder; product must be active.
 - Ownership check: line must belong to current cart.
@@ -36,11 +37,11 @@ A reliable cart for guests and signed-in users: cookie-identified guest carts, u
 - `AddToCartButton` (PDP with quantity, ProductCard quick-add for single-variant products) → opens `CartDrawer`.
 - `CartDrawer` (Sheet): lines, qty stepper, remove, subtotal, "View cart", "Checkout".
 - Header `CartButton` with item count badge (server-rendered count; refreshes after actions via `router.refresh()` or returned state).
-- `/cart` page: lines table/cards, warnings banner, subtotal, "Shipping & taxes calculated at checkout", Checkout CTA, empty state with "Continue shopping".
+- `/cart` page: lines (image, brand, name, color, **size dropdown** to change size, qty stepper, price + MRP strike), warnings banner, price details box (Total MRP, Discount on MRP, Subtotal, "You save ₹X"), "Shipping & GST calculated at checkout" note (prices already GST-inclusive when configured), Checkout CTA, empty state with "Continue shopping".
 - Optimistic updates with `useOptimistic`; rollback + toast on error.
 
 ### 05.6 Maintenance
-- Add stale guest cart cleanup to `/api/cron/cleanup` later (P11) — leave TODO note in phase notes only.
+- Add stale guest cart cleanup to `/api/cron/cleanup` later (P12) — leave TODO note in phase notes only.
 
 ## Files
 

@@ -1,6 +1,6 @@
 ---
 name: add-provider-adapter
-description: "Add or change a ShopNest provider adapter for storage, payments, or email (Supabase, local, GCS, S3, R2, MinIO, Stripe, Razorpay, COD, Resend, SMTP, SES, console). Use when: integrating a new cloud or vendor, migrating from Supabase to GCP/AWS, fixing an adapter, or writing adapter contract tests."
+description: "Add or change a ShopNest provider adapter for storage, payments, email, or shipping (Supabase, local, GCS, S3, R2, MinIO, Razorpay, COD, Stripe, Resend, SMTP, SES, console, manual shipping, Shiprocket, Delhivery). Use when: integrating a new cloud, payment gateway, courier aggregator or vendor, migrating from Supabase to GCP/AWS, fixing an adapter, or writing adapter contract tests."
 ---
 
 # Add a Provider Adapter
@@ -8,8 +8,8 @@ description: "Add or change a ShopNest provider adapter for storage, payments, o
 Spec: `specs.md` §6 (ports & contracts), §4 (env vars). Pattern: **port (interface) → adapter (one file per vendor) → factory (picks by config)**. Business code never changes when adding a vendor.
 
 ## Steps
-1. **Read the port** in `src/core/ports/<kind>.ts` (`storage`, `payment`, `email`). Do not change it unless every adapter can support the change; if you change it, update all adapters + `specs.md` §6.
-2. **Config enum** — add the provider id to `providers.<kind>` enum in `src/config/schema.ts` (and to the port's `id` union).
+1. **Read the port** in `src/core/ports/<kind>.ts` (`storage`, `payment`, `email`, `shipping`). Do not change it unless every adapter can support the change; if you change it, update all adapters + `specs.md` §6.
+2. **Config** — storage/email/shipping: add the id to `providers.<kind>` enum in `src/config/schema.ts`. Payments: add a `payments.<id>: { enabled, label, … }` block (enable/disable lives there). Add provider options (non-secret) under the domain block (e.g. `shipping.shiprocket`).
 3. **Env** — add vars to `src/config/env.ts` as **required only when this provider is selected** (`superRefine` on `config.providers`), and to `.env.example` under a commented group. Update `specs.md` §4 table.
 4. **Adapter** — create `src/adapters/<kind>/<provider>.ts`:
    ```ts
@@ -18,8 +18,10 @@ Spec: `specs.md` §6 (ports & contracts), §4 (env vars). Pattern: **port (inter
    import { env } from '@/config/env';
    export function createGcsStorage(): StorageProvider { /* vendor SDK only here */ }
    ```
-   - Map vendor errors to `AppError` with clear messages.
-   - Payments: `parseWebhook` MUST verify signatures and throw on invalid; amounts are minor units.
+   - Map vendor errors to `AppError` with clear messages. Vendor HTTP calls use one small internal fetch helper per adapter (auth header, timeout, retry-on-401 for token APIs like Shiprocket; cache tokens in `integration_tokens`).
+   - Convert units at the adapter boundary: our paise ↔ vendor rupees, grams ↔ kg, UTC ↔ IST strings. Business code never sees vendor units.
+   - Payments: `parseWebhook` MUST verify signatures and throw on invalid; client-flow gateways (Razorpay) also implement `verifyClientPayment`; amounts are paise.
+   - Shipping: map vendor statuses to `ShipmentStatus` in a separate `<provider>-status.ts` table; webhook auth via shared token, constant-time compare.
    - Storage: keys are opaque paths; never return/store full URLs in DB; set `publicHost` for `next/image` + CSP.
 5. **Factory** — add a `case` in `src/adapters/<kind>/index.ts`. Keep it a plain `switch`.
 6. **ESLint** — ensure the vendor package is in the `no-restricted-imports` list (allowed only under `src/adapters/**`).
