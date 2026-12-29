@@ -1,4 +1,7 @@
-/** Behaviour every ShippingProvider must have. Usage: describeShippingContract('manual', () => adapter) */
+/**
+ * Read-only behaviour every ShippingProvider must have (nothing is booked, so it is safe against a
+ * live courier account). Usage: describeShippingContract('manual', () => adapter)
+ */
 import { describe, expect, it } from 'vitest';
 import type { Parcel, ShippingProvider } from '../../src/core/ports/shipping';
 
@@ -20,35 +23,6 @@ export function describeShippingContract(name: string, create: () => ShippingPro
         expect(Number.isInteger(rate.amount) && rate.amount >= 0).toBe(true);
         expect(rate.courierId).toBeTruthy();
       }
-    });
-
-    it('books a manual shipment from typed tracking details', async () => {
-      const shipping = create();
-      const input = {
-        orderId: 'o1',
-        orderNumber: 'SN-1',
-        orderDate: new Date(),
-        paymentMode: 'cod' as const,
-        codAmount: 100,
-        shippingAddress: {
-          fullName: 'A',
-          phone: '+919876543210',
-          line1: '1',
-          city: 'B',
-          stateCode: '29',
-          postalCode: '560001',
-          country: 'IN',
-        },
-        items: [],
-        parcel,
-        subTotal: 100,
-      };
-      const result = await shipping.createShipment({
-        ...input,
-        manual: { carrier: 'DTDC', trackingNumber: 'T1' },
-      });
-      expect(result).toMatchObject({ courierName: 'DTDC', awb: 'T1' });
-      await expect(shipping.cancelShipment({ awb: 'T1' })).resolves.toBeUndefined();
     });
 
     it('does not serve an invalid PIN', async () => {

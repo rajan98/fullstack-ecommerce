@@ -14,7 +14,7 @@ import {
   uuid,
 } from 'drizzle-orm/pg-core';
 // Relative imports: drizzle-kit can't resolve "@/" aliases.
-import type { OrderAddress } from '../../core/types';
+import type { OrderAddress, TrackingEvent } from '../../core/types';
 import { ORDER_STATUSES, PAYMENT_STATUSES } from '../../modules/orders/state';
 import type { TaxAmounts } from '../../modules/tax/engine';
 import { createdAt, id, money, timestamps } from '../columns';
@@ -214,8 +214,6 @@ export const orderEvents = pgTable(
   (t) => [index('order_events_order_idx').on(t.orderId, t.createdAt)],
 ).enableRLS();
 
-export type TrackingEvent = { at: string; status: string; location?: string; message: string };
-
 export const shipments = pgTable(
   'shipments',
   {
@@ -233,6 +231,7 @@ export const shipments = pgTable(
     /** ShipmentStatus of the shipping port. */
     status: text('status').notNull().default('created'),
     trackingEvents: jsonb('tracking_events').$type<TrackingEvent[]>().notNull().default([]),
+    pickupScheduledAt: timestamp('pickup_scheduled_at', { withTimezone: true }),
     shippedAt: timestamp('shipped_at', { withTimezone: true }),
     deliveredAt: timestamp('delivered_at', { withTimezone: true }),
     raw: jsonb('raw'),

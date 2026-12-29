@@ -26,11 +26,11 @@ export type ModuleManifest = {
 export const modules: ModuleManifest[] = [
   adminModule,
   ordersModule,
+  shippingModule,
   returnsModule,
   catalogModule,
   cartModule,
   checkoutModule,
-  shippingModule,
   customersModule,
   authModule,
 ];

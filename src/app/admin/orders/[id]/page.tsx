@@ -200,11 +200,7 @@ async function OrderView({ params }: Pick<PageProps<'/admin/orders/[id]'>, 'para
           </Panel>
 
           <Panel title="Shipment">
-            <ShipmentPanel
-              orderId={order.id}
-              shipments={shipments}
-              canShip={['confirmed', 'processing', 'shipped'].includes(order.status)}
-            />
+            <ShipmentPanel order={order} shipments={shipments} />
           </Panel>
 
           {returns.length > 0 && (

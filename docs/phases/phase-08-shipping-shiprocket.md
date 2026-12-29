@@ -2,7 +2,7 @@
 
 | Status | Depends on | Skills | Spec sections |
 |--------|------------|--------|---------------|
-| not-started | 07 | `implement-phase`, `add-provider-adapter`, `db-schema-change`, `shared-code` | §3 (`shipping`), §4, §6.4, §7.2 (`shipments`, `integration_tokens`), §12 |
+| done | 07 | `implement-phase`, `add-provider-adapter`, `db-schema-change`, `shared-code` | §3 (`shipping`), §4, §6.4, §7.2 (`shipments`, `integration_tokens`), §12 |
 
 ## Goal
 
@@ -67,15 +67,15 @@ Modify: `src/adapters/shipping/index.ts`, `src/modules/shipping/{module,service,
 
 ## Acceptance criteria
 
-- [ ] With `providers.shipping: 'manual'` everything from P07 still works unchanged (default).
-- [ ] Switching to `'shiprocket'` with valid credentials: PDP pincode check uses live serviceability; COD hidden where not available.
-- [ ] `shipping.rates: 'provider'` shows live courier quotes at checkout; server re-validates the chosen quote.
-- [ ] Admin can create shipment → AWB assigned → schedule pickup → download label.
-- [ ] Webhook updates shipment + order status idempotently; invalid token → 401.
-- [ ] Polling cron updates stale shipments.
-- [ ] Shiprocket failures never block checkout; admin sees the error on the order.
-- [ ] Contract tests pass for `manual` always and `shiprocket` when credentials exist (use a Shiprocket test/staging account — never create real shipments in tests).
-- [ ] No Shiprocket HTTP calls outside `src/adapters/shipping/`.
+- [x] With `providers.shipping: 'manual'` everything from P07 still works unchanged (default).
+- [ ] Switching to `'shiprocket'` with valid credentials: PDP pincode check uses live serviceability; COD hidden where not available. _(Built and tested with mocked API; not run live: no credentials.)_
+- [ ] `shipping.rates: 'provider'` shows live courier quotes at checkout; server re-validates the chosen quote. _(Built; not run live.)_
+- [ ] Admin can create shipment → AWB assigned → schedule pickup → download label. _(Built and tested with mocked API; not run live.)_
+- [x] Webhook updates shipment + order status idempotently; invalid token → 401.
+- [x] Polling cron updates stale shipments.
+- [x] Shiprocket failures never block checkout; admin sees the error on the order.
+- [x] Contract tests pass for `manual` always and `shiprocket` when credentials exist (use a Shiprocket test/staging account — never create real shipments in tests). _(Live suite is read-only and skipped without credentials.)_
+- [x] No Shiprocket HTTP calls outside `src/adapters/shipping/`.
 
 ## Tests
 
@@ -95,4 +95,9 @@ Fetch the current Shiprocket API docs before writing the adapter; keep the provi
 
 ## Implementation notes
 
-_(implementer fills in)_
+- **Untested against the live API** (no credentials; Shiprocket has no sandbox). Before launch: `pnpm run doctor`, then one real low-value order end to end.
+- Deviations (specs §17 D70–D77): webhook path is `/api/webhooks/shipping` (Shiprocket refuses URLs with `shiprocket`/`sr`/`kr`); no event table (row lock + forward-only status); manual tracking still allowed with a courier service; no label storage.
+- Port changes: `automated`, `getLabelUrl`, `schedulePickup(ref, retry)`, `checkSetup`; `CreateShipmentInput.subTotal` → `orderValue`, plus `reference`, `email`, `courierId`.
+- `createShipmentForOrder` (manual) moved to `modules/shipping/shipments.ts`; courier booking is `bookShipment`.
+- Code review fixes: pickup retry sends `status: retry`; the checkout courier is used only if it serves the order's COD mode.
+- Follow-ups: COD remittance, NDR actions, return pickups, e-way bill field for ₹50k+ shipments.

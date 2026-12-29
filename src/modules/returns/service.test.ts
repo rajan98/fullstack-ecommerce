@@ -16,7 +16,7 @@ describe.skipIf(!testDatabaseUrl)('returns', { timeout: 180_000 }, () => {
   let store: TestStore;
   let returns: typeof import('./service');
   let fulfilment: typeof import('@/modules/orders/fulfilment');
-  let shipping: typeof import('@/modules/shipping/service');
+  let shipping: typeof import('@/modules/shipping/shipments');
   let orders: typeof import('@/modules/orders/service');
   let queries: typeof import('@/modules/orders/queries');
   let refunds: typeof import('@/modules/orders/refunds');
@@ -26,7 +26,7 @@ describe.skipIf(!testDatabaseUrl)('returns', { timeout: 180_000 }, () => {
     [returns, fulfilment, shipping, orders, queries, refunds] = await Promise.all([
       import('./service'),
       import('@/modules/orders/fulfilment'),
-      import('@/modules/shipping/service'),
+      import('@/modules/shipping/shipments'),
       import('@/modules/orders/service'),
       import('@/modules/orders/queries'),
       import('@/modules/orders/refunds'),

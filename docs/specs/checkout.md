@@ -11,7 +11,7 @@
 | `src/modules/checkout/{schemas,service,actions}.ts` | Form schema; quote, place order, payments, webhooks, expiry |
 | `src/modules/checkout/components/` | `CheckoutForm`, `RazorpayCheckout`, `PriceDetails`, `OrderItemList`, `ChoiceList` |
 | `src/modules/orders/{state,service,access}.ts` | Status transitions, reads, guest access cookie |
-| `src/modules/shipping/service.ts` | Delivery options for a PIN |
+| `src/modules/shipping/service.ts` | Delivery options for a PIN, parcel weight ([shipping.md](shipping.md)) |
 | `src/modules/catalog/stock.ts` | Reserve/release stock + inventory movements |
 | `src/adapters/payment/` | `razorpay` (REST + HMAC), `cod`, factory |
 | `src/db/schema/orders.ts` | `orders`, `order_items`, `payments`, `payment_events`, `document_sequences` |

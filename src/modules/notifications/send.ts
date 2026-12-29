@@ -163,6 +163,22 @@ export function sendReturnUpdate(order: OrderWithItems, heading: string, lines: 
   return sendOrderUpdate(order, 'return', heading, lines);
 }
 
+/** Tell the store that a parcel needs a person (booking failed, coming back…). */
+export async function notifyAdminsShipmentProblem(order: OrderWithItems, problem: string) {
+  const to = config.notifications.adminEmails;
+  if (to.length === 0) return;
+  await deliver('shipment alert', {
+    to,
+    subject: `Shipping problem on order ${order.orderNumber}`,
+    react: createElement(OrderUpdate, {
+      heading: `Order ${order.orderNumber} needs attention`,
+      name: 'there',
+      lines: [problem],
+      button: { label: 'Open order', url: absoluteUrl(`/admin/orders/${order.id}`) },
+    }),
+  });
+}
+
 export async function notifyAdminsNewOrder(order: OrderWithItems) {
   const to = config.notifications.adminEmails;
   if (to.length === 0) return;

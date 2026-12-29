@@ -13,7 +13,7 @@ Public catalog: home, listing and category pages with URL filters, product page,
 | `src/modules/catalog/search.ts` | Text → prefix `tsquery` (strips "'s", also matches singulars) |
 | `src/modules/catalog/components/storefront/` | `ProductListing`, `ProductDetails` (client), `Gallery`, `ProductInfo`, `HeaderSearch`, `CategoryChips`, `seo.ts` |
 | `src/components/shared/storefront/` | Cards, grid, price, swatches, size selector, filters, sort, breadcrumbs, JSON-LD (specs §19) |
-| `src/core/ports/shipping.ts`, `src/adapters/shipping/` | `getShipping()` — manual: serviceability + config rates |
+| `src/core/ports/shipping.ts`, `src/adapters/shipping/` | Courier port and adapters ([shipping.md](shipping.md)) |
 | `src/app/api/{search/suggest,shipping/serviceability}` | JSON for header search and PIN check |
 | `src/app/{sitemap,robots,manifest}.ts` | SEO files |
 

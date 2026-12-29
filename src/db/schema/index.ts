@@ -3,5 +3,6 @@ export * from './auth';
 export * from './cart';
 export * from './catalog';
 export * from './customers';
+export * from './integrations';
 export * from './orders';
 export * from './returns';

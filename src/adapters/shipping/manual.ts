@@ -16,9 +16,13 @@ export function createManualShipping({
 }: Options): ShippingProvider {
   const serviceable = (pincode: string) =>
     countries.includes('IN') && pincodeSchema.safeParse(pincode).success;
+  const unsupported = async (): Promise<never> => {
+    throw new ValidationError('Not available with manual shipping');
+  };
 
   return {
     id: 'manual',
+    automated: false,
     async checkServiceability({ deliveryPincode }) {
       const ok = serviceable(deliveryPincode);
       // The first method is the default at checkout, so it sets the estimate.
@@ -47,6 +51,14 @@ export function createManualShipping({
         courierName: manual.carrier,
         trackingUrl: manual.trackingUrl,
       };
+    },
+    schedulePickup: unsupported,
+    getLabelUrl: unsupported,
+    async track() {
+      return null;
+    },
+    parseWebhook() {
+      throw new ValidationError('Manual shipping has no webhooks');
     },
     async cancelShipment() {},
   };

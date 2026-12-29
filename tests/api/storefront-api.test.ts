@@ -7,6 +7,18 @@ import { GET as serviceability } from '../../src/app/api/shipping/serviceability
 const suggestProducts = vi.hoisted(() => vi.fn(async () => []));
 vi.mock('@/modules/catalog/storefront', () => ({ suggestProducts }));
 
+// The real factory needs the environment; CI has none.
+vi.mock('@/adapters/shipping', async () => {
+  const { createManualShipping } = await import('../../src/adapters/shipping/manual');
+  const { config } = await import('@/config');
+  const manual = createManualShipping({
+    countries: config.shipping.countries,
+    methods: config.shipping.methods,
+    codEnabled: true,
+  });
+  return { getShipping: () => manual, getFlatShipping: () => manual };
+});
+
 const request = (path: string) => new NextRequest(`http://localhost${path}`);
 
 describe('/api/shipping/serviceability', () => {

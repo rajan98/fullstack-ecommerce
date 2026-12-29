@@ -141,7 +141,7 @@ config/ is importable from everywhere. core/ imports nothing from app/modules/ad
     ├── adapters/
     │   ├── storage/          # index.ts (factory), supabase.ts, local.ts, [gcs.ts, s3.ts]
     │   ├── payment/          # index.ts (factory), razorpay.ts, cod.ts, [stripe.ts]
-    │   ├── shipping/         # index.ts (factory), manual.ts, [shiprocket.ts]
+    │   ├── shipping/         # index.ts (factory), manual.ts, shiprocket.ts
     │   └── email/            # index.ts (factory), resend.ts, console.ts, [smtp.ts]
     ├── db/
     │   ├── client.ts         # Drizzle client singleton
@@ -499,37 +499,39 @@ Email sending goes through `src/modules/notifications/send.ts` helpers (e.g. `se
 ### §6.4 Shipping port
 
 ```ts
-// src/core/ports/shipping.ts
-export interface Parcel { weightGrams: number; lengthCm: number; breadthCm: number; heightCm: number }
-export interface RateQuote { courierId: string; courierName: string; amount: number; etaDays: number | null; codAvailable: boolean }
-export interface CreateShipmentInput {
-  orderId: string; orderNumber: string; orderDate: Date; paymentMode: 'prepaid' | 'cod'; codAmount: number;
-  shippingAddress: OrderAddress; items: { name: string; sku: string; quantity: number; unitPrice: number; hsn: string | null }[];
-  parcel: Parcel; subTotal: number;
-  manual?: { carrier: string; trackingNumber: string; trackingUrl?: string };   // used by manual adapter
-}
-export interface ShipmentResult { providerShipmentId: string; providerOrderId?: string; awb?: string; courierName?: string; trackingUrl?: string; labelUrl?: string }
+// src/core/ports/shipping.ts (money in paise, weight in grams; adapters convert)
+export type Parcel = { weightGrams: number; lengthCm: number; breadthCm: number; heightCm: number };
+export type RateQuote = { courierId: string; courierName: string; amount: number; etaDays: number | null; codAvailable: boolean };
+export type CreateShipmentInput = {
+  orderId: string; orderNumber: string; reference: string; orderDate: Date; email: string;
+  paymentMode: 'prepaid' | 'cod'; codAmount: number; orderValue: number; shippingAddress: OrderAddress;
+  items: { name: string; sku: string; quantity: number; unitPrice: number; hsn: string | null }[];
+  parcel: Parcel; courierId?: string;
+  manual?: { carrier: string; trackingNumber: string; trackingUrl?: string };   // manual adapter
+};
+export type ShipmentResult = { providerShipmentId: string; providerOrderId?: string; awb: string; courierName: string; trackingUrl?: string };
+export type ShipmentRef = { providerShipmentId: string; providerOrderId?: string; awb: string };
 export type ShipmentStatus = 'created' | 'pickup_scheduled' | 'picked_up' | 'in_transit' | 'out_for_delivery' | 'delivered' | 'rto' | 'cancelled' | 'exception';
-export interface TrackingEvent { at: Date; status: ShipmentStatus; location?: string; message: string }
-export type ShippingEvent = { eventId: string; awb: string; status: ShipmentStatus; events: TrackingEvent[] } | { type: 'ignored'; eventId: string };
+export type TrackingUpdate = { awb: string; status: ShipmentStatus | null; events: TrackingEvent[] };  // TrackingEvent in core/types
 export interface ShippingProvider {
   readonly id: 'manual' | 'shiprocket';
+  readonly automated: boolean;                 // books couriers and reports tracking
   checkServiceability(input: { deliveryPincode: string; parcel: Parcel; cod: boolean }): Promise<{ serviceable: boolean; codAvailable: boolean; etaDays: number | null }>;
-  getRates(input: { deliveryPincode: string; parcel: Parcel; cod: boolean; declaredValue: number }): Promise<RateQuote[]>;
+  getRates(input: ServiceabilityInput & { declaredValue: number }): Promise<RateQuote[]>;   // preferred courier first
   createShipment(input: CreateShipmentInput): Promise<ShipmentResult>;
-  schedulePickup(providerShipmentId: string): Promise<{ pickupDate: Date | null }>;
-  track(input: { awb: string }): Promise<{ status: ShipmentStatus; events: TrackingEvent[] }>;
-  cancelShipment(input: { providerOrderId?: string; awb?: string }): Promise<void>;
-  parseWebhook(request: Request): Promise<ShippingEvent>;   // MUST verify token, throw on invalid
+  schedulePickup(shipment: ShipmentRef): Promise<{ scheduledAt: Date | null }>;
+  getLabelUrl(shipments: ShipmentRef[]): Promise<string>;
+  track(awb: string): Promise<TrackingUpdate | null>;
+  parseWebhook(rawBody: string, headers: Headers): TrackingUpdate | null;   // MUST verify the token, throw on invalid
+  cancelShipment(shipment: ShipmentRef): Promise<void>;
+  checkSetup?(): Promise<void>;                // used by doctor
 }
 ```
 
-- **manual** (default): serviceable = valid PIN within `shipping.countries`; rates = `config.shipping.methods` (amounts before `freeOver`, which the pricing engine applies; `etaDays` of the first method gives the estimate); `createShipment` returns the staff-entered carrier/AWB/link; `cancelShipment` does nothing; no webhook.
-- P04 shipped `checkServiceability` + `getRates`; P07 added `createShipment` + `cancelShipment` (`schedulePickup`, `track`, `parseWebhook` come with Shiprocket in P08; status lives in `shipments`).
-- Orders ship through `createShipmentForOrder(orderId, tracking, actorId)` in `modules/shipping/service.ts` (confirmed → processing → shipped, or replaces tracking).
-- **shiprocket** (P08): REST API, token cached in `integration_tokens`; rates only used when `shipping.rates = 'provider'`.
-- Factory: `getShipping()`.
-- Business code maps `ShipmentStatus` → order transitions (`delivered` ⇒ order `delivered`; `rto` ⇒ admin alert + order event).
+- **manual** (default, `automated: false`): serviceable = valid PIN within `shipping.countries`; rates = `config.shipping.methods` (amounts before `freeOver`; `etaDays` of the first method gives the estimate); `createShipment` returns the staff-entered carrier/AWB/link; courier methods throw.
+- **shiprocket** (`adapters/shipping/shiprocket.ts`, statuses in `shiprocket-status.ts`; `docs/shiprocket.md`): token cached in `integration_tokens` (re-login within 24 h of expiry or on 401); serviceability cached 10 min; 15 s timeout; `createShipment` = create order (`reference` as order_id, `sub_total` = COD amount) + assign AWB (quoted courier, else preferred); webhook auth = `x-api-key`.
+- Factory: `getShipping()`; `getFlatShipping()` (manual adapter) is the fallback.
+- Business code: `modules/shipping/service.ts` (checkout/PDP options; flat rates if the courier API fails), `shipments.ts` (manual tracking, booking, pickup, cancel, labels), `tracking.ts` (`applyTrackingUpdate`, `syncShipments`), `hooks.ts` (auto-book on confirm, cancel booking on order cancel; called by `orders/service.transition`).
 
 ### §6.5 Contract tests
 `tests/contracts/<kind>.contract.ts` exports a reusable suite. Every adapter must pass it. Local/console/manual/COD adapters run in CI always; vendor adapters run when their env vars are present.
@@ -590,7 +592,7 @@ On any new session (Better Auth `hooks.after`) the guest cart is moved into the 
 | `payment_events` | id text PK (provider event id), provider, type, received_at, processed_at — webhook idempotency |
 | `document_sequences` [P06] | kind enum(`invoice`,`credit_note`), financial_year text (`26-27`), last_number int; PK(kind, financial_year) — gap-free numbering via row lock |
 | `order_events` [P07] | id, order_id→orders, type enum(`status_changed`,`payment`,`shipment`,`refund`,`return`,`note`,`email`), from_status, to_status, message, actor_id text null (user id, `customer` for guests, null = system), metadata jsonb (`refundRef`), created_at (`clock_timestamp()`) |
-| `shipments` [P07, P08] | id, order_id→orders, provider (`manual`/`shiprocket`), provider_shipment_id, provider_order_id, carrier, awb, tracking_url, label_key null, status text (`ShipmentStatus`), tracking_events jsonb, shipped_at, delivered_at, raw jsonb, timestamps |
+| `shipments` [P07, P08] | id, order_id→orders, provider (`manual`/`shiprocket`), provider_shipment_id, provider_order_id, carrier, awb, tracking_url, label_key null (unused: labels are fetched on demand), status text (`ShipmentStatus`), tracking_events jsonb, pickup_scheduled_at, shipped_at, delivered_at, raw jsonb, timestamps |
 | `credit_notes` [P07] | id, number unique, order_id→orders, return_request_id null, amount, taxable_value, tax_amount, cgst, sgst, igst, lines jsonb (reversed lines), reason, created_at |
 | `return_requests` [P07⚑returns] | id, order_id→orders, user_id text null, type enum(`return`,`exchange`), status enum(`requested`,`approved`,`rejected`,`pickup_scheduled`,`received`,`refunded`,`exchanged`,`closed`), reason, comment, admin_note, image_keys text[] (private), refund_amount int null, refund_method enum(`original`,`bank`,`store_credit`) null, replacement_order_id→orders null, timestamps |
 | `return_items` [P07⚑returns] | id, return_request_id→return_requests (cascade), order_item_id→order_items, quantity, exchange_variant_id→product_variants null |
@@ -677,7 +679,8 @@ Legend: 🔓 public · 👤 signed-in · 🛠 staff/admin · 👑 admin only · 
 | `/api/search/suggest?q=` | Header search suggestions | 04 |
 | `/api/shipping/serviceability?pincode=` | PDP/checkout delivery check via `getShipping()` | 04 (manual), 08 (Shiprocket) |
 | `/api/webhooks/[provider]` | Payment webhooks → `getPayment(provider).parseWebhook()` (`razorpay`) | 06 |
-| `/api/webhooks/shipping/[provider]` | Shipping tracking webhooks → `getShipping().parseWebhook()` | 08 |
+| `/api/webhooks/shipping` | Courier tracking webhook → `getShipping().parseWebhook()` (path may not contain `shiprocket`/`sr`/`kr`) | 08 |
+| `/api/admin/shipments/label?ids=` 🔐staff | Redirect to the courier's label PDF | 08 |
 | `/api/cron/expire-orders` | Cancel expired `pending_payment` orders, restock (Bearer `CRON_SECRET`) | 06 |
 | `/api/cron/sync-shipments` | Poll tracking for active shipments (webhook fallback) | 08 |
 | `/api/cron/cleanup` | Delete stale guest carts (>30d), old rate-limit rows | 12 |
@@ -822,7 +825,8 @@ stateDiagram-v2
 - Cancelling a paid order refunds it (admin only; buyer self-cancel refunds automatically). A payment arriving for a cancelled order is refunded automatically.
 - Partial refunds keep status, set `payment_status = partially_refunded`.
 - COD: admin marks paid (`payment_status: pending → paid`), typically at delivery (or automatically when Shiprocket reports COD remitted — out of scope v1).
-- Shipping provider status `delivered` ⇒ order `delivered` (P08). `rto` (return to origin) ⇒ order event + admin alert; admin then cancels/refunds.
+- Shipping provider status: picked up / in transit / out for delivery ⇒ order `shipped` (buyer emailed); `delivered` ⇒ order `delivered` (P08). `rto` (return to origin) ⇒ order event + admin email; admin then cancels/refunds.
+- Courier booking moves `confirmed → processing` (so buyers can no longer self-cancel); cancelling an order cancels its booking.
 - Every refund creates a **credit note** (§18.4).
 
 ### §12.1 Returns & exchanges (⚑ `returns`)
@@ -883,7 +887,7 @@ stateDiagram-v2
 - Secrets only in env, read only through `src/config/env.ts` (`server-only`).
 - RLS enabled on all tables (no policies). `scripts/doctor.ts` fails if any table lacks RLS.
 - Uploads: allow-list MIME (`image/jpeg|png|webp|avif`), max 5 MB, verify magic bytes with `sharp` metadata, re-encode, random UUID keys.
-- Webhooks: signature verification in adapter (Razorpay `X-Razorpay-Signature` HMAC-SHA256 of raw body; Shiprocket token header compared in constant time), idempotency table.
+- Webhooks: signature verification in adapter (Razorpay `X-Razorpay-Signature` HMAC-SHA256 of raw body; Shiprocket `x-api-key` token compared in constant time); replays are harmless (payments: `payment_events`; tracking: row lock + forward-only status).
 - Razorpay client callback: verify `HMAC_SHA256(razorpay_order_id + "|" + razorpay_payment_id, KEY_SECRET)` with `timingSafeEqual`; amount re-checked against our order.
 - Cron routes: `Authorization: Bearer ${CRON_SECRET}`.
 - Rate limits (P12): sign-in/up (Better Auth), contact form, newsletter, review submit, place order, pincode check, order lookup, search suggest.
@@ -981,6 +985,14 @@ Test DB: the dev Supabase project from `.env` is disposable (`pnpm db:reset` wit
 | D67 | 2026-12-29 | Exchange replacement orders are created `confirmed` without an invoice and aren't returnable | Zero value; a second exchange is handled by hand |
 | D68 | 2026-12-29 | Admins can't change their own role | The last admin can never be removed |
 | D69 | 2026-12-29 | Integration test files run one at a time | They share one database and restore invoice counters |
+| D70 | 2026-12-29 | Courier webhook is `/api/webhooks/shipping` (no `[provider]`) | Shiprocket rejects URLs containing `shiprocket`, `sr` or `kr` |
+| D71 | 2026-12-29 | No webhook-event table for tracking: row lock, scan dedupe, forward-only status | Updates repeat and arrive out of order; same result either way |
+| D72 | 2026-12-29 | Port has `automated`; UI and services branch on it, not on the vendor id | Another courier aggregator needs no business-code changes |
+| D73 | 2026-12-29 | Staff can still type tracking for a parcel when a courier service is on | Unserviceable PINs or courier outages must not block shipping |
+| D74 | 2026-12-29 | Courier API errors at checkout fall back to flat rates | An outage never blocks sales |
+| D75 | 2026-12-29 | Live quotes: preferred, cheapest, fastest; only the preferred gets the first method's `freeOver` | Keeps checkout short and the free-delivery promise |
+| D76 | 2026-12-29 | COD orders send the order total as Shiprocket `sub_total` | The courier collects exactly what the buyer owes |
+| D77 | 2026-12-29 | Labels aren't stored; fetched on demand | No file copies to keep in sync; Shiprocket hosts them |
 
 ---
 
@@ -1043,7 +1055,7 @@ Pure functions, no DB. `engine.ts` exports `isGstCharged(config)`, `resolveTaxCl
 | `lib/address.ts` | `addressLines` | Printable address lines | 06 |
 | `lib/safely.ts` | `safely` | Wrap client server-action calls: network failures become `{ok:false}`; redirects pass | 05, 06 |
 | `lib/money.ts` | `formatMoney`, `toMinor`, `fromMinor`, `percentOff`, `allocate` | All money display/convert; MRP % off; exact pro-rata shares | 00, 07 |
-| `lib/datetime.ts` | `formatDate`, `formatDayMonth`, `formatDateTime`, `formatRelative`, `startOfDayInTz`, `financialYear`, `addDaysInTz` | All date display & IST day math | 00, 04 |
+| `lib/datetime.ts` | `formatDate`, `formatDayMonth`, `formatDateTime`, `formatRelative`, `formatLocalDateTime`, `startOfDayInTz`, `financialYear`, `addDaysInTz` | All date display & IST day math | 00, 04, 08 |
 | `lib/color.ts` | `buildThemeCss`, `luminance`, `readableTextColor` | Theme CSS vars, contrast | 00 |
 | `lib/india/states.ts` | `INDIAN_STATES`, `getStateByGstCode` | State selects, place of supply | 00 |
 | `lib/india/validators.ts` | `pincodeSchema`, `indianMobileSchema`, `gstinSchema`, `normalizeMobile` | Address/phone/GSTIN validation | 00 |
@@ -1065,8 +1077,11 @@ Pure functions, no DB. `engine.ts` exports `isGstCharged(config)`, `resolveTaxCl
 | `db/columns.ts` | `id`, `createdAt`, `timestamps`, `money` | Table columns | 01 |
 | `adapters/storage` 🔒 | `getStorage`, `getLocalStorage` | File storage | 01 |
 | `adapters/email` 🔒 | `getEmail` | Sending email | 01 |
-| `adapters/shipping` 🔒 | `getShipping` | Serviceability, rates, shipments | 04, 07 |
-| `modules/shipping/service.ts` 🔒 | `getAvailableShippingMethods`, `createShipmentForOrder` | Delivery options; shipping an order | 06, 07 |
+| `adapters/shipping` 🔒 | `getShipping`, `getFlatShipping` | Serviceability, rates, courier booking | 04, 07, 08 |
+| `modules/shipping/service.ts` 🔒 | `getAvailableShippingMethods`, `checkDelivery`, `parcelFor` | Delivery options and parcel weight | 06, 08 |
+| `modules/shipping/shipments.ts` 🔒 | `createShipmentForOrder`, `bookShipment`, `listShipments` | Shipping an order | 07, 08 |
+| `modules/shipping/status.ts` | `SHIPMENT_LABELS`, `SHIPMENT_TONES`, `nextStatus` | Courier statuses in UI and tracking | 08 |
+| `lib/cron.ts` 🔒 | `isCronRequest` | Guard `/api/cron/*` | 08 |
 | `modules/orders/service.ts` 🔒 | `transition`, `getOrder`, `findOrderByNumber`, `nextOrderNumber` | Every order status change | 06, 07 |
 | `modules/orders/events.ts` 🔒 | `addOrderEvent`, `GUEST_ACTOR` | Order timeline | 07 |
 | `modules/orders/refunds.ts` 🔒 | `refundOrder`, `creditedLines` | Refunds + credit notes | 07 |
@@ -1101,7 +1116,7 @@ Pure functions, no DB. `engine.ts` exports `isGstCharged(config)`, `resolveTaxCl
 |------|-----------|-------|
 | `forms/` | `FormField`, `FormInput`, `FormNumberInput`, `FormTextarea`, `FormSelect` (`emptyLabel`, `onValueChange`), `FormCheckbox`, `MoneyInput` (₹ ↔ paise), `AmountInput` (bare paise input for grids), `PhoneInput` (+91), `PincodeInput`, `StateSelect`, `GstinInput`, `AddressForm` (account + checkout + admin), `SubmitButton` | 02, 03 |
 | `ConfirmDialog.tsx` | `ConfirmDialog` (destructive actions, any area) | 02 |
-| `ActionButton.tsx`, `ActionDialog.tsx`, `DialogFields.tsx` | `ActionButton` (one-click action), `ActionDialog` (small form → action), `DialogInput`, `DialogTextarea` | 07 |
+| `ActionButton.tsx`, `ActionDialog.tsx`, `DialogFields.tsx` | `ActionButton` (one-click action), `ActionDialog` (small form → action), `DialogInput`, `DialogSelect`, `DialogTextarea` | 07, 08 |
 | `Markdown.tsx` | `Markdown` (sanitized markdown: descriptions, CMS) | 03 |
 | `admin/` | `PageHeader`, `DataTable` (`toolbar` for extra inputs), `useSelection`, `FormSection`, `StatusBadge`, `ImageUploader`, `KpiCard`, `AdminSkeleton`, `DateRangeFields` | 03, 07 |
 | `../layout/SideNav.tsx` | `SideNav` (icon sidebar: admin and account) | 03 |

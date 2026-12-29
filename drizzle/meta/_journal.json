@@ -50,6 +50,13 @@
       "when": 1798537087958,
       "tag": "0006_order_management",
       "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "7",
+      "when": 1798540051838,
+      "tag": "0007_shiprocket",
+      "breakpoints": true
     }
   ]
 }

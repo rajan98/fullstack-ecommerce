@@ -47,10 +47,11 @@ Dev DB is disposable: `ALLOW_DB_RESET=true pnpm db:reset --seed`.
 8. GST: set `tax.gst.gstin` + `stateCode`, have a CA verify classes/HSN/slabs, review a test invoice.
 
 ## Enable Shiprocket (any time after P08)
-1. Shiprocket panel → Settings → API → create API user; pickup location name must equal `shipping.shiprocket.pickupLocation`.
-2. Env: `SHIPROCKET_EMAIL`, `SHIPROCKET_PASSWORD`, `SHIPROCKET_WEBHOOK_TOKEN`.
+Full steps and options: `docs/shiprocket.md`. No sandbox: every booking is real and charged.
+1. Shiprocket → Settings → Additional Settings → API Users; pickup location nickname must equal `shipping.shiprocket.pickupLocation`, `shipping.pickup.pincode` = its PIN.
+2. Env: `SHIPROCKET_EMAIL`, `SHIPROCKET_PASSWORD`, `SHIPROCKET_WEBHOOK_TOKEN`, `CRON_SECRET`.
 3. Config: `providers.shipping: 'shiprocket'`; optional `shipping.rates: 'provider'`, `shipping.shiprocket.autoCreateShipment: true`.
-4. Webhook URL `https://yourdomain/api/webhooks/shipping/shiprocket` with the token.
+4. Webhook URL `https://yourdomain/api/webhooks/shipping` (URLs containing `shiprocket`/`sr`/`kr` are refused), token type `x-api-key`.
 5. `pnpm run doctor` → redeploy. Revert = set `providers.shipping: 'manual'`.
 
 ## Deploy (Docker: Cloud Run / ECS / VM)

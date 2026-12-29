@@ -8,6 +8,7 @@ import {
   Package,
   Ruler,
   ShoppingBag,
+  Truck,
   Undo2,
   Users,
   type LucideIcon,
@@ -25,6 +26,7 @@ const ICONS: Record<string, LucideIcon> = {
   Package,
   Ruler,
   ShoppingBag,
+  Truck,
   Undo2,
   Users,
 };

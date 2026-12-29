@@ -1,20 +1,18 @@
 /**
- * Delivery methods for an address, and shipping orders through the configured provider. Flat rates
- * come from config; provider quotes (Shiprocket, P08) arrive through getShipping() without changes
- * here. Free-shipping thresholds are applied by the pricing engine.
+ * Delivery checks and methods for an address. Flat rates come from config; with
+ * shipping.rates = 'provider' the courier's live quotes are offered. If the courier API fails,
+ * buyers get the flat rates instead: an outage never blocks checkout.
  */
 import 'server-only';
-import { and, eq, ne } from 'drizzle-orm';
-import { getShipping } from '@/adapters/shipping';
+import { getFlatShipping, getShipping } from '@/adapters/shipping';
 import { config } from '@/config';
-import { ConflictError } from '@/core/errors';
-import type { CreateShipmentInput, Parcel } from '@/core/ports/shipping';
-import { db, type Tx } from '@/db/client';
-import { shipments } from '@/db/schema';
-import { addOrderEvent } from '@/modules/orders/events';
-import { startProcessing } from '@/modules/orders/fulfilment';
-import { activeShipment } from '@/modules/orders/notify';
-import { getOrder, transition, type OrderWithItems } from '@/modules/orders/service';
+import type {
+  Parcel,
+  RateQuote,
+  ServiceabilityInput,
+  ShippingProvider,
+} from '@/core/ports/shipping';
+import { logger } from '@/lib/logger';
 
 export type ShippingOption = {
   id: string;
@@ -31,85 +29,43 @@ export type ShippingOptions = {
   codAvailable: boolean | null;
 };
 
-const freeOver = (methodId: string) =>
-  config.shipping.methods.find((m) => m.id === methodId)?.freeOver;
-
-export type TrackingDetails = { carrier: string; trackingNumber: string; trackingUrl?: string };
-
-function shipmentInput(order: OrderWithItems, manual: TrackingDetails): CreateShipmentInput {
+/** One parcel holding all the items; an item without a weight counts as the default parcel. */
+export function parcelFor(lines: { weightGrams: number | null; quantity: number }[]): Parcel {
   const { weightGrams, ...dimensions } = config.shipping.defaultParcel;
-  const quantity = order.items.reduce((sum, item) => sum + item.quantity, 0);
-  const cod = order.paymentProvider === 'cod' && order.paymentStatus !== 'paid';
-  return {
-    orderId: order.id,
-    orderNumber: order.orderNumber,
-    orderDate: order.placedAt,
-    paymentMode: cod ? 'cod' : 'prepaid',
-    codAmount: cod ? order.total : 0,
-    shippingAddress: order.shippingAddress,
-    items: order.items.map((item) => ({
-      name: item.productName,
-      sku: item.sku,
-      quantity: item.quantity,
-      unitPrice: item.unitPrice,
-      hsn: item.hsnCode,
-    })),
-    parcel: { ...dimensions, weightGrams: weightGrams * Math.max(quantity, 1) },
-    subTotal: order.subtotal,
-    manual,
-  };
+  const total = lines.reduce((g, l) => g + (l.weightGrams ?? weightGrams) * l.quantity, 0);
+  return { ...dimensions, weightGrams: total || weightGrams };
 }
 
-/**
- * Ship a confirmed or processing order (it moves to "shipped"), or replace the tracking details of
- * a shipped one.
- */
-export async function createShipmentForOrder(
-  orderId: string,
-  tracking: TrackingDetails,
-  actorId: string,
-) {
-  const order = await getOrder(orderId);
-  if (!['confirmed', 'processing', 'shipped'].includes(order.status)) {
-    throw new ConflictError('Only confirmed orders can be shipped');
-  }
+async function withFallback<T>(request: (shipping: ShippingProvider) => Promise<T>): Promise<T> {
   const shipping = getShipping();
-  const result = await shipping.createShipment(shipmentInput(order, tracking));
-  const replaced = order.status === 'shipped' ? await activeShipment(orderId) : null;
-
-  const save = async (tx: Tx) => {
-    await tx
-      .update(shipments)
-      .set({ status: 'cancelled' })
-      .where(and(eq(shipments.orderId, orderId), ne(shipments.status, 'cancelled')));
-    await tx.insert(shipments).values({
-      orderId,
-      provider: shipping.id,
-      providerShipmentId: result.providerShipmentId,
-      providerOrderId: result.providerOrderId,
-      carrier: result.courierName,
-      awb: result.awb,
-      trackingUrl: result.trackingUrl,
-      shippedAt: new Date(),
-    });
-    await addOrderEvent(
-      {
-        orderId,
-        type: 'shipment',
-        message: `${replaced ? 'Tracking updated' : 'Tracking added'}: ${result.courierName} ${result.awb}`,
-        actorId,
-      },
-      tx,
-    );
-  };
-
-  if (order.status === 'shipped') {
-    await db.transaction(save);
-    if (replaced) await shipping.cancelShipment({ awb: replaced.awb });
-    return;
+  try {
+    return await request(shipping);
+  } catch (error) {
+    if (!shipping.automated) throw error;
+    logger.error('Courier check failed, using flat rates', { error });
+    return request(getFlatShipping());
   }
-  if (order.status === 'confirmed') await startProcessing(orderId, actorId);
-  await transition(orderId, 'shipped', { actorId, apply: save });
+}
+
+/** Used by the product page's PIN code check. */
+export const checkDelivery = (input: ServiceabilityInput) =>
+  withFallback((shipping) => shipping.checkServiceability(input));
+
+/** The preferred courier, plus the cheapest and the fastest when they differ. */
+function courierOptions(rates: RateQuote[]): ShippingOption[] {
+  const [preferred] = rates;
+  if (!preferred) return [];
+  const days = (rate: RateQuote) => rate.etaDays ?? Number.MAX_SAFE_INTEGER;
+  const cheapest = rates.reduce((best, r) => (r.amount < best.amount ? r : best));
+  const fastest = rates.reduce((best, r) => (days(r) < days(best) ? r : best));
+  return [...new Set([preferred, cheapest, fastest])].map((rate, index) => ({
+    id: rate.courierId,
+    label: rate.courierName,
+    amount: rate.amount,
+    etaDays: rate.etaDays ?? undefined,
+    // The default method's free-delivery offer applies to the preferred courier.
+    freeOver: index === 0 ? config.shipping.methods[0]?.freeOver : undefined,
+  }));
 }
 
 export async function getAvailableShippingMethods({
@@ -124,21 +80,17 @@ export async function getAvailableShippingMethods({
   if (!pincode) {
     return { options: config.shipping.methods, serviceable: null, codAvailable: null };
   }
-  const shipping = getShipping();
-  const input = { deliveryPincode: pincode, parcel, cod: false };
-  const [serviceability, rates] = await Promise.all([
-    shipping.checkServiceability({ ...input, cod: true }),
-    shipping.getRates({ ...input, declaredValue }),
-  ]);
-  return {
-    options: rates.map((rate) => ({
-      id: rate.courierId,
-      label: rate.courierName,
-      amount: rate.amount,
-      freeOver: freeOver(rate.courierId),
-      etaDays: rate.etaDays ?? undefined,
-    })),
-    serviceable: serviceability.serviceable,
-    codAvailable: serviceability.codAvailable,
-  };
+  return withFallback(async (shipping) => {
+    const input = { deliveryPincode: pincode, parcel, cod: false };
+    const { serviceable, codAvailable } = await shipping.checkServiceability({
+      ...input,
+      cod: true,
+    });
+    let options: ShippingOption[] = serviceable ? config.shipping.methods : [];
+    if (serviceable && shipping.automated && config.shipping.rates === 'provider') {
+      const quotes = courierOptions(await shipping.getRates({ ...input, declaredValue }));
+      if (quotes.length) options = quotes;
+    }
+    return { options, serviceable, codAvailable };
+  });
 }

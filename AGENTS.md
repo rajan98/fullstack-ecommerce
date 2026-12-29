@@ -16,11 +16,11 @@ ShopNest — modular, white-label e-commerce app. Next.js (App Router) + React +
 
 | Item | Value |
 |------|-------|
-| Current phase | **Phase 08 not started** |
-| Last completed phase | 07 — Order management (2026-12-29) · [docs/specs/orders.md](docs/specs/orders.md) |
-| Next action | Implement [Phase 08](docs/phases/phase-08-shipping-shiprocket.md) using skill `implement-phase` |
+| Current phase | **Phase 09 not started** |
+| Last completed phase | 08 — Shiprocket shipping (2026-12-29) · [docs/specs/shipping.md](docs/specs/shipping.md) |
+| Next action | Implement [Phase 09](docs/phases/phase-09-engagement-features.md) using skill `implement-phase` |
 
-**MVP checkpoint reached:** the store can sell, fulfil, refund and take returns. Razorpay is **disabled** (no credentials yet; test with keys before enabling). Email provider is `console`. No GSTIN set, so orders carry no GST.
+**MVP checkpoint reached:** the store can sell, fulfil, refund and take returns. Razorpay and Shiprocket are **disabled** (no credentials yet; Shiprocket is untested against the live API). Email provider is `console`. No GSTIN set, so orders carry no GST.
 
 (Full status table: [docs/phases/README.md](docs/phases/README.md))
 
@@ -68,6 +68,7 @@ Use `pnpm run` for `setup`/`doctor` — the bare forms are pnpm's own commands.
 | `tests/contracts/`, `tests/helpers/` | Adapter contract suites · `makeConfig`, `withConfig` |
 | `docs/phases/` | Phase plans and status |
 | `docs/specs/` | ★ What is built and how to extend it (read before editing an area) |
+| `docs/shiprocket.md` | Store owner's Shiprocket setup |
 
 Without `.env`, run the UI with `SKIP_ENV_VALIDATION=1`. Next.js docs for the installed version: `node_modules/next/dist/docs/`.
 
@@ -92,7 +93,8 @@ Without `.env`, run the UI with `SKIP_ENV_VALIDATION=1`. Next.js docs for the in
 |------------|-------|
 | Change name/logo/colors/flags/payments on-off | `site.config.ts` · skill `site-config` |
 | Change GST rates/HSN/slabs, seller GSTIN/state | `site.config.ts` → `tax` · specs §18.3 |
-| Enable Shiprocket | `providers.shipping` + env · `docs/shiprocket.md` (P08) · skill `deploy-go-live` |
+| Enable Shiprocket | [docs/shiprocket.md](docs/shiprocket.md) · skill `deploy-go-live` |
+| Delivery options, couriers, tracking, shipments admin | [docs/specs/shipping.md](docs/specs/shipping.md) · `src/modules/shipping/` |
 | Add a size/color/product type | `site.config.ts` → `catalog` · specs §3 |
 | Database, storage, email, scripts how-tos | [docs/specs/data-and-adapters.md](docs/specs/data-and-adapters.md) |
 | Add a config key | `src/config/schema.ts` · skill `site-config` · specs §3 |
@@ -145,7 +147,10 @@ Without `.env`, run the UI with `SKIP_ENV_VALIDATION=1`. Next.js docs for the in
 
 | Date | Phase | Change |
 |------|-------|--------|
-| 2026-12-29 | 07 | Admin orders, shipments, refunds + credit notes, invoices/packing slips, buyer order pages + guest lookup, returns & exchanges, status emails, admin customers; migration `0006` || 2026-12-29 | 06 | Checkout: GST engine, pricing, COD + Razorpay (off), orders + FY invoices, webhook, expiry cron, order emails; migration `0005` || 2026-12-29 | 05 | Cart: guest/user carts, add to cart (PDP + quick add), drawer, `/cart`, sign-in merge; migration `0004` |
+| 2026-12-29 | 08 | Shiprocket adapter (off), courier booking/pickup/labels, `/admin/shipments`, tracking webhook + sync cron, `docs/shiprocket.md`; migration `0007` |
+| 2026-12-29 | 07 | Admin orders, shipments, refunds + credit notes, invoices/packing slips, buyer order pages + guest lookup, returns & exchanges, status emails, admin customers; migration `0006` |
+| 2026-12-29 | 06 | Checkout: GST engine, pricing, COD + Razorpay (off), orders + FY invoices, webhook, expiry cron, order emails; migration `0005` |
+| 2026-12-29 | 05 | Cart: guest/user carts, add to cart (PDP + quick add), drawer, `/cart`, sign-in merge; migration `0004` |
 | 2026-12-29 | 04 | Storefront: home, listings + filters, category and product pages, search + suggestions, manual shipping (PIN check), SEO; search migration `0003` |
 | 2026-12-29 | 03 | Admin shell + shared admin kit (DataTable, ImageUploader…), categories, size charts, products with Color × Size variants, inventory adjustments; `react-markdown` |
 | 2026-12-29 | 02 | Better Auth + roles, auth pages, account (profile, addresses, security), `defineAction`, shared form kit, `create-admin` |

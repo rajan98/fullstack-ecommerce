@@ -11,7 +11,7 @@ Admin orders, fulfilment, refunds + credit notes, printable documents, buyer ord
 | `src/modules/orders/{events,notify,invoice,labels,access}.ts` | Timeline, status emails, invoice lines, badges, guest cookie |
 | `src/modules/orders/{admin-page,buyer-page}.ts` | Load-and-authorize helpers for pages |
 | `src/modules/orders/components/` | `OrderDetail` (account + guest), `OrderTimeline`, `LookupForm`; `admin/` panels |
-| `src/modules/shipping/service.ts` | `createShipmentForOrder` (P08 reuses it for Shiprocket) |
+| `src/modules/shipping/` | Courier booking, tracking and manual shipment details: [shipping.md](shipping.md) |
 | `src/modules/returns/` | `state`, `window`, `service`, `actions`, `ReturnRequestForm`, `ReturnActions` |
 | `src/modules/customers/admin-{service,actions}.ts` | Customer list, roles, bans (admin only) |
 | `src/components/shared/documents/` | Invoice, credit note, packing slip (A4) |
@@ -36,7 +36,7 @@ Admin orders, fulfilment, refunds + credit notes, printable documents, buyer ord
 
 - **Add a status email:** function in `notifications/send.ts` using `sendOrderUpdate`, call it from `notify.ts`.
 - **Add an admin action:** service function → `defineAction` in `actions.ts` (set `auth`) → `ActionButton` or `ActionDialog`; write a timeline event.
-- **Ship with another courier API (P08):** implement the shipping port; `createShipmentForOrder` and `ShipmentPanel` stay.
+- **Ship with another courier API:** implement the shipping port ([shipping.md](shipping.md)); no order code changes.
 - **Add an admin nav count:** `badges` in the module manifest (lazy `import()` of a count query).
 
 ## Gotchas

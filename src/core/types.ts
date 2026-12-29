@@ -46,6 +46,9 @@ export type DeliveryEstimate = {
   etaText: string | null;
 };
 
+/** One courier scan of a shipment; `at` is an ISO instant. */
+export type TrackingEvent = { at: string; status: string; location?: string; message: string };
+
 /** Address snapshot stored on an order (specs §7.2). */
 export type OrderAddress = {
   fullName: string;

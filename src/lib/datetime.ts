@@ -76,6 +76,13 @@ function zonedParts(date: Date) {
   };
 }
 
+/** e.g. "2026-12-29 16:30", for APIs that take local times without an offset. */
+export function formatLocalDateTime(date: DateInput): string {
+  const p = zonedParts(new Date(date));
+  const pad = (n: number) => String(n).padStart(2, '0');
+  return `${p.year}-${pad(p.month)}-${pad(p.day)} ${pad(p.hour)}:${pad(p.minute)}`;
+}
+
 /** UTC offset of the store time zone at an instant, in ms. */
 function offsetAt(instant: number): number {
   const p = zonedParts(new Date(instant));

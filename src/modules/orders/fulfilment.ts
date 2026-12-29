@@ -11,18 +11,22 @@ import { refundOrder } from './refunds';
 import { getOrder, transition, type Order } from './service';
 import { canTransition } from './state';
 
-export async function startProcessing(orderId: string, actorId: string) {
+export async function startProcessing(orderId: string, actorId: string | null) {
   await transition(orderId, 'processing', { from: 'confirmed', actorId });
 }
 
-export async function markDelivered(orderId: string, actorId: string) {
+export async function markDelivered(
+  orderId: string,
+  actorId: string | null,
+  deliveredAt = new Date(),
+) {
   await transition(orderId, 'delivered', {
     actorId,
     apply: async (tx) => {
       // The return window starts now.
       await tx
         .update(shipments)
-        .set({ status: 'delivered', deliveredAt: new Date() })
+        .set({ status: 'delivered', deliveredAt })
         .where(and(eq(shipments.orderId, orderId), ne(shipments.status, 'cancelled')));
     },
   });

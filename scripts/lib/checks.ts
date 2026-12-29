@@ -82,6 +82,12 @@ async function providerChecks(): Promise<Check[]> {
         ? { status: 'warn', detail: 'emails are written to .emails/, not sent' }
         : { status: 'ok' };
     }),
+    await run(`Shipping (${config.providers.shipping})`, async () => {
+      const { getShipping } = await import('@/adapters/shipping');
+      const shipping = getShipping();
+      await shipping.checkSetup?.();
+      return { status: 'ok', detail: shipping.automated ? undefined : 'staff add tracking' };
+    }),
   ];
 }
 

@@ -46,7 +46,7 @@ vi.mock('@/adapters/payment', async (importOriginal) => {
 describe.skipIf(!testDatabaseUrl)('order management', { timeout: 180_000 }, () => {
   let store: TestStore;
   let fulfilment: typeof import('./fulfilment');
-  let shipping: typeof import('@/modules/shipping/service');
+  let shipping: typeof import('@/modules/shipping/shipments');
   let refunds: typeof import('./refunds');
   let queries: typeof import('./queries');
   let orders: typeof import('./service');
@@ -57,7 +57,7 @@ describe.skipIf(!testDatabaseUrl)('order management', { timeout: 180_000 }, () =
     store = await createTestStore();
     [fulfilment, shipping, refunds, queries, orders, checkout, customer] = await Promise.all([
       import('./fulfilment'),
-      import('@/modules/shipping/service'),
+      import('@/modules/shipping/shipments'),
       import('./refunds'),
       import('./queries'),
       import('./service'),

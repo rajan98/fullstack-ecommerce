@@ -2,7 +2,7 @@
 
 Modular, white-label full-stack e-commerce built with Next.js, React, TypeScript, Postgres (Supabase) and pluggable cloud adapters. Launch profile: **India · clothing & footwear** (INR, IST, GST, Razorpay + COD, optional Shiprocket).
 
-> **Status:** Phases 00–07 (foundation through order management, GST invoices and returns) done; Shiprocket next. See [docs/phases/README.md](docs/phases/README.md).
+> **Status:** Phases 00–08 (foundation through order management, GST invoices, returns and courier shipping) done; wishlist and reviews next. See [docs/phases/README.md](docs/phases/README.md).
 
 ## Highlights
 

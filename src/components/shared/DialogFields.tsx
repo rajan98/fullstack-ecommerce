@@ -18,6 +18,30 @@ export function DialogInput({ label, ...props }: ComponentProps<typeof Input> & 
   return <Labelled label={label}>{(id) => <Input id={id} {...props} />}</Labelled>;
 }
 
+export function DialogSelect({
+  label,
+  options,
+  ...props
+}: ComponentProps<'select'> & { label: string; options: { value: string; label: string }[] }) {
+  return (
+    <Labelled label={label}>
+      {(id) => (
+        <select
+          id={id}
+          className="h-9 w-full rounded-md border border-input bg-background px-3 text-sm"
+          {...props}
+        >
+          {options.map((option) => (
+            <option key={option.value} value={option.value}>
+              {option.label}
+            </option>
+          ))}
+        </select>
+      )}
+    </Labelled>
+  );
+}
+
 export function DialogTextarea({
   label,
   ...props

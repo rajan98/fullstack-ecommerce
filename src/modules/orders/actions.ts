@@ -8,7 +8,7 @@ import { defineAction } from '@/lib/action';
 import { tags } from '@/lib/cache-tags';
 import { hasRole } from '@/modules/auth/roles';
 import { getCurrentCartId } from '@/modules/cart/identity';
-import { createShipmentForOrder } from '@/modules/shipping/service';
+import { createShipmentForOrder } from '@/modules/shipping/shipments';
 import { canViewOrder, rememberOrder } from './access';
 import { findOrderForLookup, reorder } from './customer';
 import { GUEST_ACTOR } from './events';

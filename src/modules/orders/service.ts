@@ -148,6 +148,11 @@ export async function transition(
 
   // Emails go out after commit so a mail problem never undoes the order.
   if (changed) await notifyStatusChange(await getOrder(orderId), to);
+  if (changed && (to === 'confirmed' || to === 'cancelled')) {
+    // Imported on demand: the shipping module reads orders, so a static import would be a cycle.
+    const { afterOrderStatusChange } = await import('@/modules/shipping/hooks');
+    await afterOrderStatusChange(orderId, to);
+  }
   return changed;
 }
 

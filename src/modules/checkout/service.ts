@@ -9,7 +9,6 @@ import { getEnabledPayments, getPayment } from '@/adapters/payment';
 import { config } from '@/config';
 import { isEnabled } from '@/config/features';
 import type { PaymentMethodId } from '@/config/schema';
-import type { Parcel } from '@/core/ports/shipping';
 import type { CreatePaymentResult, PaymentEvent } from '@/core/ports/payment';
 import { ConflictError, UnauthorizedError, ValidationError } from '@/core/errors';
 import { db } from '@/db/client';
@@ -32,7 +31,7 @@ import { createAddress } from '@/modules/customers/service';
 import { addOrderEvent, GUEST_ACTOR } from '@/modules/orders/events';
 import { recordProviderRefund, refundOrder } from '@/modules/orders/refunds';
 import * as ordersService from '@/modules/orders/service';
-import { getAvailableShippingMethods } from '@/modules/shipping/service';
+import { getAvailableShippingMethods, parcelFor } from '@/modules/shipping/service';
 import { isGstCharged } from '@/modules/tax/engine';
 import { calculateTotals, shippingCharge, type PricingLine, type Totals } from './pricing';
 import type { CheckoutData, QuoteSelection } from './schemas';
@@ -110,14 +109,6 @@ async function loadLines(view: CartView): Promise<OrderLine[]> {
     mrp: line.mrp ?? line.unitPrice,
     quantity: line.quantity,
   }));
-}
-
-function parcelFor(lines: OrderLine[]): Parcel {
-  const { weightGrams, ...size } = config.shipping.defaultParcel;
-  return {
-    ...size,
-    weightGrams: lines.reduce((g, l) => g + (l.weightGrams ?? weightGrams) * l.quantity, 0) || 1,
-  };
 }
 
 const shippingFor = (lines: OrderLine[], pincode: string | undefined, subtotal: number) =>
