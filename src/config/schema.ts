@@ -34,6 +34,7 @@ function isValidLocale(locale: string): boolean {
 
 function isValidTimeZone(timeZone: string): boolean {
   try {
+    // eslint-disable-next-line no-restricted-syntax -- validates the name; formats nothing
     new Intl.DateTimeFormat('en', { timeZone });
     return true;
   } catch {

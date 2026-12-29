@@ -1,13 +1,11 @@
 'use server';
 
 import { refresh, updateTag } from 'next/cache';
-import type { Role } from '@/core/types';
 import { defineAction } from '@/lib/action';
 import { tags } from '@/lib/cache-tags';
+import { STAFF_ROLES as STAFF } from '@/modules/auth/roles';
 import { moderateReviewSchema, reviewIdSchema, reviewSchema } from './schemas';
 import { deleteReview, moderateReview, submitReview } from './service';
-
-const STAFF: Role[] = ['staff', 'admin'];
 
 const audit = (action: string) => ({ action, entityType: 'review' });
 
@@ -18,7 +16,7 @@ function expireRatings(productId: string) {
 }
 
 export const submitReviewAction = defineAction(
-  { schema: reviewSchema, feature: 'reviews' },
+  { schema: reviewSchema, feature: 'reviews', rateLimit: 'review' },
   async (input, { user }) => {
     const status = await submitReview(user!.id, input);
     if (status === 'approved') expireRatings(input.productId);

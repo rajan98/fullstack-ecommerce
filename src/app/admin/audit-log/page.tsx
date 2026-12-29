@@ -6,6 +6,7 @@ import { DateRangeFields } from '@/components/shared/admin/DateRangeFields';
 import { PageHeader } from '@/components/shared/admin/PageHeader';
 import { formatDateTime } from '@/lib/datetime';
 import { dayParam, firstParam, oneOf, parseListParams } from '@/lib/list-params';
+import { selectOptions } from '@/lib/utils';
 import { getAuditFacets, listAuditLogs } from '@/modules/admin/audit';
 import { requireRole } from '@/modules/auth/session';
 
@@ -22,7 +23,7 @@ export default function AuditLogPage({ searchParams }: PageProps<'/admin/audit-l
   );
 }
 
-const options = (values: string[]) => values.map((value) => ({ value, label: value }));
+const options = (values: string[]) => selectOptions(values, (value) => value);
 
 async function AuditTable({ searchParams }: Pick<PageProps<'/admin/audit-log'>, 'searchParams'>) {
   await requireRole(['admin']);

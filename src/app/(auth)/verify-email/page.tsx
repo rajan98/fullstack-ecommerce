@@ -34,18 +34,23 @@ async function VerifyEmail({ searchParams }: Pick<PageProps<'/verify-email'>, 's
 
   const session = await getSession();
   const signedIn = session?.user.emailVerified;
+  // The link verifies the address without signing in (see lib/auth.ts).
+  const verified = params.verified !== undefined;
+  const signInHref = `/sign-in?next=${encodeURIComponent(next)}`;
 
   return (
     <AuthCard
-      title={signedIn ? 'Email verified' : 'Check your inbox'}
+      title={signedIn || verified ? 'Email verified' : 'Check your inbox'}
       description={
         signedIn
           ? 'Your account is ready.'
-          : 'Open the link we emailed you, then sign in to continue.'
+          : verified
+            ? 'Sign in with your password to continue. Didn’t set one? Use “Forgot password”.'
+            : 'Open the link we emailed you, then sign in to continue.'
       }
     >
       <Button asChild className="w-full">
-        <Link href={signedIn ? next : '/sign-in'}>{signedIn ? 'Continue' : 'Sign in'}</Link>
+        <Link href={signedIn ? next : signInHref}>{signedIn ? 'Continue' : 'Sign in'}</Link>
       </Button>
     </AuthCard>
   );

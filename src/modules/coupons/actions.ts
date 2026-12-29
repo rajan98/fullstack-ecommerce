@@ -12,6 +12,7 @@ import * as service from './service';
 
 const audit = (action: string) => ({ action, entityType: 'coupon' });
 
+/** Public: guests check out too; the code is checked against their own cart. */
 export const applyCouponAction = defineAction(
   { schema: applyCouponSchema, auth: 'public', feature: 'coupons' },
   async ({ code }, { user }) => {
@@ -28,6 +29,7 @@ export const applyCouponAction = defineAction(
   },
 );
 
+/** Public: only clears the caller's own cookie. */
 export const removeCouponAction = defineAction(
   { schema: z.object({}), auth: 'public', feature: 'coupons' },
   async () => clearCouponCookie(),

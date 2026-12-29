@@ -4,12 +4,12 @@
 import { randomUUID } from 'node:crypto';
 import { updateTag } from 'next/cache';
 import { z } from 'zod';
-import type { Role } from '@/core/types';
 import { defineAction } from '@/lib/action';
 import { tags } from '@/lib/cache-tags';
 import { storePublicImage } from '@/lib/uploads';
 import { categoryImageKey, productImageKey, sizeChartImageKey } from '@/lib/storage-keys';
 import { uuidSchema } from '@/lib/validation';
+import { STAFF_ROLES as STAFF } from '@/modules/auth/roles';
 import {
   adjustStockSchema,
   categoryInputSchema,
@@ -25,8 +25,6 @@ import {
 } from './schemas';
 import { importProducts, previewImport } from './import';
 import * as service from './service';
-
-const STAFF: Role[] = ['staff', 'admin'];
 
 const audit = (action: string, entityType: string) => ({ action, entityType });
 

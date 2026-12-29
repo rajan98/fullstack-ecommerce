@@ -5,7 +5,6 @@ import { useEffect, useState } from 'react';
 import { FormInput } from '@/components/shared/forms/FormInput';
 import { SubmitButton } from '@/components/shared/forms/SubmitButton';
 import { useActionForm } from '@/hooks/useActionForm';
-import { authClient } from '@/lib/auth-client';
 import { safely } from '@/lib/safely';
 import { requestBackInStockAction } from '../actions';
 import { backInStockSchema } from '../schemas';
@@ -18,11 +17,14 @@ export function NotifyMe({ variantId }: { variantId: string }) {
     action: (values) => safely(requestBackInStockAction(values)),
     onSuccess: () => setSentTo(form.getValues('email')),
   });
-  const userEmail = authClient.useSession().data?.user.email;
 
   useEffect(() => {
-    if (userEmail && !form.getValues('email')) form.setValue('email', userEmail);
-  }, [userEmail, form]);
+    // Loaded on demand: only sold-out sizes need the auth client on the product page.
+    void import('@/lib/auth-client').then(async ({ authClient }) => {
+      const email = (await authClient.getSession()).data?.user.email;
+      if (email && !form.getValues('email')) form.setValue('email', email);
+    });
+  }, [form]);
 
   if (sentTo) {
     return (

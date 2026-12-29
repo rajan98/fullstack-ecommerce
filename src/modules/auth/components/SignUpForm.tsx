@@ -22,7 +22,7 @@ export function SignUpForm({ next }: { next: string }) {
     setMessage('');
     const { error } = await authClient.signUp.email({
       ...values,
-      callbackURL: `/verify-email?next=${encodeURIComponent(next)}`,
+      callbackURL: `/verify-email?verified=1&next=${encodeURIComponent(next)}`,
     });
     if (error) setMessage(authErrorMessage(error));
     else if (config.auth.requireEmailVerification) setSentTo(values.email);

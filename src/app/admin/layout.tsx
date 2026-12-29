@@ -18,7 +18,7 @@ async function AdminGate({ children }: { children: ReactNode }) {
 
 export default function AdminLayout({ children }: LayoutProps<'/admin'>) {
   return (
-    <Suspense fallback={<Skeleton className="m-6 h-96" aria-label="Loading" />}>
+    <Suspense fallback={<Skeleton className="m-6 h-96" role="status" aria-label="Loading" />}>
       <AdminGate>{children}</AdminGate>
     </Suspense>
   );

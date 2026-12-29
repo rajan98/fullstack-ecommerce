@@ -26,7 +26,7 @@ export function EmailLinkForm({ purpose, next = '/account' }: Props) {
         ? await authClient.requestPasswordReset({ email, redirectTo: '/reset-password' })
         : await authClient.sendVerificationEmail({
             email,
-            callbackURL: `/verify-email?next=${encodeURIComponent(next)}`,
+            callbackURL: `/verify-email?verified=1&next=${encodeURIComponent(next)}`,
           });
     if (error) toast.error(authErrorMessage(error));
     else setSent(true);

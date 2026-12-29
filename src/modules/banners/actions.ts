@@ -2,11 +2,11 @@
 
 import { randomUUID } from 'node:crypto';
 import { updateTag } from 'next/cache';
-import type { Role } from '@/core/types';
 import { defineAction } from '@/lib/action';
 import { tags } from '@/lib/cache-tags';
 import { bannerImageKey } from '@/lib/storage-keys';
 import { storePublicImage } from '@/lib/uploads';
+import { STAFF_ROLES as STAFF } from '@/modules/auth/roles';
 import {
   bannerIdSchema,
   bannerOrderSchema,
@@ -15,8 +15,6 @@ import {
   bannerUploadSchema,
 } from './schemas';
 import * as service from './service';
-
-const STAFF: Role[] = ['staff', 'admin'];
 
 const audit = (action: string) => ({ action, entityType: 'banner' });
 

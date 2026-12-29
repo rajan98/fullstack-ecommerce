@@ -4,6 +4,7 @@ import { config } from '@/config';
 import type { DeliveryEstimate } from '@/core/types';
 import { addDaysInTz, formatDayMonth } from '@/lib/datetime';
 import { pincodeSchema } from '@/lib/india/validators';
+import { limitRequest, tooManyRequests } from '@/lib/rate-limit';
 import { checkDelivery } from '@/modules/shipping/service';
 
 export async function GET(request: NextRequest) {
@@ -12,6 +13,8 @@ export async function GET(request: NextRequest) {
   if (!pincode.success) {
     return Response.json({ error: pincode.error.issues[0]!.message }, { status: 400 });
   }
+  const wait = await limitRequest('pincode', request.headers);
+  if (wait) return tooManyRequests(wait);
 
   const { serviceable, codAvailable, etaDays } = await checkDelivery({
     deliveryPincode: pincode.data,

@@ -9,7 +9,7 @@ import { Rating } from '@/components/shared/storefront/Rating';
 import { requireFeature } from '@/config/features';
 import { formatDate } from '@/lib/datetime';
 import { firstParam, parseListParams } from '@/lib/list-params';
-import { humanize } from '@/lib/utils';
+import { humanize, selectOptions } from '@/lib/utils';
 import { requireStaff } from '@/modules/auth/session';
 import { ReviewRowActions } from '@/modules/reviews/components/admin/ReviewRowActions';
 import { REVIEW_STATUSES, REVIEW_TONES } from '@/modules/reviews/labels';
@@ -47,7 +47,7 @@ async function ReviewTable({ searchParams }: Pick<PageProps<'/admin/reviews'>, '
         {
           name: 'status',
           label: 'Status',
-          options: REVIEW_STATUSES.map((value) => ({ value, label: humanize(value) })),
+          options: selectOptions(REVIEW_STATUSES),
         },
       ]}
       filterValues={filters}

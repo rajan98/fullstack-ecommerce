@@ -143,6 +143,9 @@ describe.skipIf(!testDatabaseUrl)('order management', { timeout: 180_000 }, () =
     for (const note of creditNotes) expect(note.taxableValue + note.taxAmount).toBe(note.amount);
     const credited = creditNotes.reduce((s, n) => s + n.taxAmount, 0);
     expect(Math.abs(credited - order.taxTotal)).toBeLessThanOrEqual(2);
+    // A credit note only opens under its own order.
+    const { order: stranger } = await placed();
+    expect(await queries.getCreditNote(stranger.id, creditNotes[0]!.id)).toBeNull();
   });
 
   it('lets buyers cancel only before the order is packed', async () => {

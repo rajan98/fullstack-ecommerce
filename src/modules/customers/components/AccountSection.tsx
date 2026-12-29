@@ -9,7 +9,9 @@ export function AccountSection({ title, children }: { title: string; children: R
   return (
     <>
       <h1 className="text-2xl font-semibold">{title}</h1>
-      <Suspense fallback={<Skeleton className="h-64" aria-label="Loading" />}>{children}</Suspense>
+      <Suspense fallback={<Skeleton className="h-64" role="status" aria-label="Loading" />}>
+        {children}
+      </Suspense>
     </>
   );
 }

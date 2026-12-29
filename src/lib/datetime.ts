@@ -22,6 +22,9 @@ export function formatDayMonth(date: DateInput): string {
   return format(date, { weekday: 'short', day: 'numeric', month: 'short' });
 }
 
+/** e.g. "2026". */
+export const formatYear = (date: DateInput) => format(date, { year: 'numeric' });
+
 /** e.g. "Dec 2026". */
 export function formatMonth(date: DateInput): string {
   return format(date, { month: 'short', year: 'numeric' });

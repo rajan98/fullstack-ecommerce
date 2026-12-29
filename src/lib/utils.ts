@@ -21,6 +21,12 @@ export function humanize(key: string): string {
   return words.charAt(0).toUpperCase() + words.slice(1).toLowerCase();
 }
 
+/** Select and filter options for a list of values. */
+export const selectOptions = <T extends string>(
+  values: readonly T[],
+  label: (value: T) => string = humanize,
+) => values.map((value) => ({ value, label: label(value) }));
+
 /** Full URL on this site, for emails, OAuth callbacks and SEO. */
 export function absoluteUrl(path = '/'): string {
   return new URL(path, config.site.url).toString();

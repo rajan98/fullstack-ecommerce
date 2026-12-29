@@ -2,14 +2,12 @@
 
 import { updateTag } from 'next/cache';
 import { AppError } from '@/core/errors';
-import type { Role } from '@/core/types';
 import { defineAction } from '@/lib/action';
 import { tags } from '@/lib/cache-tags';
+import { STAFF_ROLES as STAFF } from '@/modules/auth/roles';
 import { sendContactMessage } from '@/modules/notifications/send';
 import { contactSchema, pageIdSchema, pageSchema, pageUpdateSchema } from './schemas';
 import * as service from './service';
-
-const STAFF: Role[] = ['staff', 'admin'];
 
 const audit = (action: string) => ({ action, entityType: 'page' });
 
@@ -42,9 +40,9 @@ export const deletePageAction = defineAction(
   },
 );
 
-/** Public; rate limited in Phase 12. */
+/** Public: visitors write to us. The honeypot and rate limit hold off bots. */
 export const sendContactMessageAction = defineAction(
-  { schema: contactSchema, auth: 'public', feature: 'cmsPages' },
+  { schema: contactSchema, auth: 'public', feature: 'cmsPages', rateLimit: 'contact' },
   async ({ website, ...message }) => {
     if (website) return; // Pretend it worked, so bots don't adapt.
     if (!(await sendContactMessage(message))) {

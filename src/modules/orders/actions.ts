@@ -3,13 +3,12 @@
 /** Order actions: fulfilment for staff, refunds for admins, and buyer actions. */
 import { refresh, updateTag } from 'next/cache';
 import { ForbiddenError, NotFoundError } from '@/core/errors';
-import type { Role } from '@/core/types';
 import { defineAction } from '@/lib/action';
 import { tags } from '@/lib/cache-tags';
-import { hasRole } from '@/modules/auth/roles';
+import { hasRole, STAFF_ROLES as STAFF } from '@/modules/auth/roles';
 import { getCurrentCartId } from '@/modules/cart/identity';
 import { createShipmentForOrder } from '@/modules/shipping/shipments';
-import { canViewOrder, rememberOrder } from './access';
+import { rememberOrder, requireViewableOrder } from './access';
 import { findOrderForLookup, reorder } from './customer';
 import { GUEST_ACTOR } from './events';
 import {
@@ -31,9 +30,7 @@ import {
   refundSchema,
   trackingSchema,
 } from './schemas';
-import { findOrderByNumber, getOrder } from './service';
-
-const STAFF: Role[] = ['staff', 'admin'];
+import { getOrder } from './service';
 
 const audit = (action: string, partial = false) => ({ action, entityType: 'order', partial });
 
@@ -103,17 +100,12 @@ export const refundOrderAction = defineAction(
 );
 
 // ── Buyers ───────────────────────────────────────────────────────────
-
-async function viewableOrder(orderNumber: string) {
-  const order = await findOrderByNumber(orderNumber);
-  if (!order || !(await canViewOrder(order))) throw new NotFoundError('Order not found');
-  return order;
-}
+// Public because guests manage their orders too; requireViewableOrder() checks ownership.
 
 export const cancelMyOrderAction = defineAction(
   { schema: orderNumberSchema, auth: 'public' },
   async ({ orderNumber }, { user }) => {
-    const order = await viewableOrder(orderNumber);
+    const order = await requireViewableOrder(orderNumber);
     try {
       await customerCancelOrder(order.id, user?.id ?? GUEST_ACTOR);
     } finally {
@@ -125,16 +117,16 @@ export const cancelMyOrderAction = defineAction(
 export const reorderAction = defineAction(
   { schema: orderNumberSchema, auth: 'public' },
   async ({ orderNumber }) => {
-    const order = await viewableOrder(orderNumber);
+    const order = await requireViewableOrder(orderNumber);
     const result = await reorder(order.id, await getCurrentCartId({ create: true }));
     refresh();
     return result;
   },
 );
 
-/** Open an order with its number and the email or mobile used (rate limited in Phase 12). */
+/** Open an order with its number and the email or mobile used. */
 export const lookupOrderAction = defineAction(
-  { schema: lookupSchema, auth: 'public' },
+  { schema: lookupSchema, auth: 'public', rateLimit: 'orderLookup' },
   async ({ orderNumber, contact }) => {
     const order = await findOrderForLookup(orderNumber, contact);
     if (!order) throw new NotFoundError('We couldn’t find an order with those details');

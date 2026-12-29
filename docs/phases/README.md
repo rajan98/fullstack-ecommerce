@@ -19,7 +19,7 @@
 | 09 | [Optional features I: wishlist, reviews, recently viewed, back-in-stock](phase-09-engagement-features.md) | done | 07 | §5 |
 | 10 | [Optional features II: coupons, newsletter, banners, CMS](phase-10-marketing-content.md) | done | 07 | §5, §11 |
 | 11 | [Admin dashboard, reports, GST reports & audit](phase-11-dashboard-reports.md) | done | 07 | §8, §18.5 |
-| 12 | [Hardening: security, performance, a11y, e2e, duplicate-code audit](phase-12-hardening.md) | not-started | 08–11 | §15, §16, §19 |
+| 12 | [Hardening: security, performance, a11y, e2e, duplicate-code audit](phase-12-hardening.md) | done | 08–11 | §15, §16, §19 |
 | 13 | [Setup automation, deployment & go-live](phase-13-deployment.md) | not-started | 12 | §4, §18 |
 | 14 | [Extra adapters & cloud portability (GCS, S3, Stripe, SMTP)](phase-14-cloud-portability.md) | not-started | 13 (any adapter can start after 06) | §6 |
 

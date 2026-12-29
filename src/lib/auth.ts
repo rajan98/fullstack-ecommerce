@@ -15,6 +15,7 @@ import { PASSWORD_MIN_LENGTH } from '@/modules/auth/schemas';
 import { CART_COOKIE, parseCartId } from '@/modules/cart/cookie';
 import { mergeCarts } from '@/modules/cart/service';
 import { sendPasswordResetEmail, sendVerificationEmail } from '@/modules/notifications/send';
+import { CLIENT_IP_HEADER } from './client-ip';
 import { logger } from './logger';
 
 const { methods, requireEmailVerification } = config.auth;
@@ -47,7 +48,9 @@ export const auth = betterAuth({
   emailVerification: {
     sendOnSignUp: requireEmailVerification,
     sendOnSignIn: true,
-    autoSignInAfterVerification: true,
+    // The link only verifies: signing in from it would let whoever registered an address (and
+    // knows that password) hand the account to its real owner. They sign in or reset instead.
+    autoSignInAfterVerification: false,
     sendVerificationEmail: ({ user, url }) =>
       sendVerificationEmail({ to: user.email, name: user.name, url }),
   },
@@ -58,8 +61,11 @@ export const auth = betterAuth({
     // Set only through the profile action, which validates it.
     additionalFields: { phone: { type: 'string', required: false, input: false } },
   },
-  rateLimit: { enabled: true },
+  // Counted in the database so every server instance shares the limit.
+  rateLimit: { enabled: true, storage: 'database' },
   advanced: {
+    // Set by the auth route from the trusted proxy's X-Forwarded-For entry.
+    ipAddress: { ipAddressHeaders: [CLIENT_IP_HEADER] },
     // Emails are sent after the response, so response time doesn't reveal which accounts exist.
     backgroundTasks: {
       handler: (promise) => {
@@ -72,7 +78,7 @@ export const auth = betterAuth({
     },
   },
   hooks: {
-    // Any new session (password, Google, email verification) adopts the guest cart.
+    // Any new session (password or Google sign-in) adopts the guest cart.
     after: createAuthMiddleware(async (ctx) => {
       const created = ctx.context.newSession;
       const guestId = parseCartId(ctx.getCookie(CART_COOKIE));

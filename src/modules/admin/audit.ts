@@ -2,8 +2,10 @@
 import 'server-only';
 import { and, count, desc, eq, gte, lt, sql } from 'drizzle-orm';
 import { headers } from 'next/headers';
+import { env } from '@/config/env';
 import { db } from '@/db/client';
 import { auditLogs, user } from '@/db/schema';
+import { clientIp } from '@/lib/client-ip';
 import { addDaysInTz, parseDay } from '@/lib/datetime';
 import { contains, paginate } from '@/lib/db-helpers';
 import type { ListParams } from '@/lib/list-params';
@@ -18,9 +20,9 @@ export type AuditSpec = {
   partial?: boolean;
 };
 
-async function clientIp() {
+async function requestIp() {
   try {
-    return (await headers()).get('x-forwarded-for')?.split(',')[0]?.trim() || null;
+    return clientIp(await headers(), Number(env.TRUSTED_PROXY_HOPS) || 1);
   } catch {
     return null; // outside a request (tests, scripts)
   }
@@ -42,7 +44,7 @@ export async function audit(
       entityType,
       entityId: auditEntityId(input, result),
       changes: auditChanges(outcome ? { ...(input as object), result } : input),
-      ip: await clientIp(),
+      ip: await requestIp(),
     });
   } catch (error) {
     logger.error('Audit log write failed', { action, error });

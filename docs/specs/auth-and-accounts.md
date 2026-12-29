@@ -55,4 +55,6 @@ Default `auth` is `'user'`. Always scope queries by `user.id` (see `customers/se
 - `safeNextPath` is the only way to use a `next` parameter.
 - Better Auth rejects requests from origins other than `NEXT_PUBLIC_SITE_URL`; on another port, override it.
 - `create-admin` replaces the password of an existing **unverified** account before promoting it.
+- The verification link does **not** sign in (`autoSignInAfterVerification: false`), so whoever registered an address can't hand an account to its real owner. Verification links carry `verified=1` so `/verify-email` asks to sign in.
+- Database errors are redacted before logging (`lib/redact.ts`, installed on `console` by `instrumentation.ts`). Don't log raw query parameters yourself.
 - Rate limits are Better Auth's in-memory defaults (per instance) until Phase 12.

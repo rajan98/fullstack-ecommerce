@@ -13,7 +13,9 @@ import { Skeleton } from '@/components/ui/skeleton';
 /** Boundary for pages that read the query string or session at request time. */
 export function AuthSuspense({ children }: { children: ReactNode }) {
   return (
-    <Suspense fallback={<Skeleton className="h-80 w-full max-w-sm" aria-label="Loading" />}>
+    <Suspense
+      fallback={<Skeleton className="h-80 w-full max-w-sm" role="status" aria-label="Loading" />}
+    >
       {children}
     </Suspense>
   );

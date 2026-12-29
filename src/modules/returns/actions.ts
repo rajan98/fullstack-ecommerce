@@ -3,13 +3,11 @@
 /** Return actions; all are off with features.returns. */
 import { refresh, updateTag } from 'next/cache';
 import { redirect } from 'next/navigation';
-import { NotFoundError } from '@/core/errors';
-import type { Role } from '@/core/types';
 import { defineAction } from '@/lib/action';
 import { tags } from '@/lib/cache-tags';
-import { canViewOrder } from '@/modules/orders/access';
+import { STAFF_ROLES as STAFF } from '@/modules/auth/roles';
+import { requireViewableOrder } from '@/modules/orders/access';
 import { GUEST_ACTOR } from '@/modules/orders/events';
-import { findOrderByNumber } from '@/modules/orders/service';
 import {
   createReturnSchema,
   refundReturnSchema,
@@ -19,29 +17,24 @@ import {
 } from './schemas';
 import * as service from './service';
 
-const STAFF: Role[] = ['staff', 'admin'];
 const feature = 'returns';
 
 const audit = (action: string) => ({ action, entityType: 'return' });
 
-async function viewableOrder(orderNumber: string) {
-  const order = await findOrderByNumber(orderNumber);
-  if (!order || !(await canViewOrder(order))) throw new NotFoundError('Order not found');
-  return order;
-}
-
+// Buyer actions are public because guests return items too: requireViewableOrder() allows only
+// the order's owner or the browser that placed or looked it up.
 export const uploadReturnPhotoAction = defineAction(
   { schema: uploadPhotoSchema, auth: 'public', feature },
   async ({ orderNumber, file }) => {
-    const order = await viewableOrder(orderNumber);
+    const order = await requireViewableOrder(orderNumber);
     return { key: await service.uploadReturnPhoto(order.id, file) };
   },
 );
 
 export const createReturnAction = defineAction(
-  { schema: createReturnSchema, auth: 'public', feature },
+  { schema: createReturnSchema, auth: 'public', feature, rateLimit: 'returnRequest' },
   async ({ orderNumber, ...input }, { user }) => {
-    const order = await viewableOrder(orderNumber);
+    const order = await requireViewableOrder(orderNumber);
     await service.createReturnRequest(order, input, {
       userId: order.userId,
       actorId: user?.id ?? GUEST_ACTOR,

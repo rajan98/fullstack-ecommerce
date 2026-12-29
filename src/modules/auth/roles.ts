@@ -8,6 +8,9 @@ export function hasRole(user: { role?: string | null }, roles: Role[]): boolean 
   return roles.includes(user.role as Role);
 }
 
+/** Who can use the admin panel; admin-only areas say ['admin']. */
+export const STAFF_ROLES: Role[] = ['staff', 'admin'];
+
 export const accessControl = createAccessControl(defaultStatements);
 
 /** Only admins may manage users; staff permissions for the admin panel are checked by role. */

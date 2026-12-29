@@ -3,12 +3,13 @@ import { notFound } from 'next/navigation';
 import { Suspense } from 'react';
 import { Markdown } from '@/components/shared/Markdown';
 import { Skeleton } from '@/components/ui/skeleton';
-import { requireFeature } from '@/config/features';
+import { isEnabled, requireFeature } from '@/config/features';
 import { getPublishedPage } from '@/modules/cms/cache';
 
 type Props = PageProps<'/pages/[slug]'>;
 
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
+  if (!isEnabled('cmsPages')) return {};
   const page = await getPublishedPage((await params).slug);
   if (!page) return {};
   return {

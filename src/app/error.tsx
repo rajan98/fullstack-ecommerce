@@ -5,10 +5,11 @@ import { useEffect } from 'react';
 import { Logo } from '@/components/layout/Logo';
 import { Button } from '@/components/ui/button';
 import { config } from '@/config';
+import { logger } from '@/lib/logger';
 
 export default function ErrorPage({ error, retry }: { error: unknown; retry: () => void }) {
   useEffect(() => {
-    console.error(error);
+    logger.error('Page crashed', { error });
   }, [error]);
 
   return (

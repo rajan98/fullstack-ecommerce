@@ -3,8 +3,8 @@
 /** Courier actions for staff (the order page and /admin/shipments). */
 import { refresh } from 'next/cache';
 import { AppError, ConflictError } from '@/core/errors';
-import type { Role } from '@/core/types';
 import { defineAction } from '@/lib/action';
+import { STAFF_ROLES as STAFF } from '@/modules/auth/roles';
 import {
   bulkOrdersSchema,
   orderCourierSchema,
@@ -12,8 +12,6 @@ import {
   shipmentIdsSchema,
 } from './schemas';
 import { bookShipment, cancelShipment, schedulePickup } from './shipments';
-
-const STAFF: Role[] = ['staff', 'admin'];
 
 // Courier calls can partly succeed, so failures are audited too.
 const audit = (action: string) => ({ action, entityType: 'shipment', partial: true });

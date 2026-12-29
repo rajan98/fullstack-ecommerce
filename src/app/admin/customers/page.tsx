@@ -8,7 +8,7 @@ import { StatusBadge } from '@/components/shared/admin/StatusBadge';
 import { formatDate } from '@/lib/datetime';
 import { firstParam, parseListParams } from '@/lib/list-params';
 import { formatMoney } from '@/lib/money';
-import { humanize } from '@/lib/utils';
+import { humanize, selectOptions } from '@/lib/utils';
 import { requireRole } from '@/modules/auth/session';
 import { listCustomers } from '@/modules/customers/admin-service';
 
@@ -47,7 +47,7 @@ async function CustomerTable({
         {
           name: 'role',
           label: 'Role',
-          options: ROLES.map((value) => ({ value, label: humanize(value) })),
+          options: selectOptions(ROLES),
         },
       ]}
       filterValues={filters}

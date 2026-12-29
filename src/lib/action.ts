@@ -1,6 +1,7 @@
 /** Wrapper for every server action (specs §9): feature → auth → validation → error mapping. */
 import 'server-only';
 import { APIError } from 'better-auth/api';
+import { headers } from 'next/headers';
 import { unstable_rethrow } from 'next/navigation';
 import type { z } from 'zod';
 import type { FeatureFlag } from '@/config';
@@ -10,15 +11,17 @@ import type { ActionResult, Role } from '@/core/types';
 import { hasRole } from '@/modules/auth/roles';
 import { getSession, type Session, type SessionUser } from '@/modules/auth/session';
 import type { AuditSpec } from '@/modules/admin/audit';
-import { logger } from './logger';
+import { logger, requestId } from './logger';
+import type { RateLimitName } from './rate-limit';
+import { redact } from './redact';
 
 export type ActionContext = { session: Session | null; user: SessionUser | null };
 
 type ActionOptions<S extends z.ZodType> = {
   schema: S;
   feature?: FeatureFlag;
-  /** Enforced from Phase 12. */
-  rateLimit?: { key: string; limit: number; windowSec: number };
+  /** Named limit per signed-in user or IP (lib/rate-limit.ts). */
+  rateLimit?: RateLimitName;
 } & (
   | {
       /** Staff and admin changes must say what to audit, or `false` for read-only work. */
@@ -40,6 +43,15 @@ function fieldErrors(error: z.ZodError): Record<string, string[]> {
   return result;
 }
 
+async function currentRequestId() {
+  try {
+    const incoming = await headers();
+    return requestId((name) => incoming.get(name));
+  } catch {
+    return undefined; // outside a request (tests, scripts)
+  }
+}
+
 /** Create a server action that validates, authorizes and returns ActionResult. */
 export function defineAction<S extends z.ZodType, T>(
   options: ActionOptions<S>,
@@ -55,6 +67,12 @@ export function defineAction<S extends z.ZodType, T>(
       const session = await getSession();
       if (rule !== 'public' && !session) throw new UnauthorizedError();
       if (Array.isArray(rule) && !hasRole(session!.user, rule)) throw new ForbiddenError();
+
+      if (options.rateLimit) {
+        const { limitRequest, tooManyMessage } = await import('./rate-limit'); // uses db
+        const wait = await limitRequest(options.rateLimit, undefined, session?.user.id);
+        if (wait) return { ok: false, error: tooManyMessage(wait) };
+      }
 
       const parsed = options.schema.safeParse(input);
       if (!parsed.success) {
@@ -74,7 +92,9 @@ export function defineAction<S extends z.ZodType, T>(
         await audit(session!.user.id, spec, changes, result);
       };
       const data = await handler(parsed.data, context).catch(async (error: unknown) => {
-        if (spec.partial) await record({ ...(parsed.data as object), failed: String(error) });
+        if (spec.partial) {
+          await record({ ...(parsed.data as object), failed: String(redact(error)) });
+        }
         throw error;
       });
       await record(parsed.data, data);
@@ -87,7 +107,7 @@ export function defineAction<S extends z.ZodType, T>(
       if (error instanceof AppError || error instanceof APIError) {
         return { ok: false, error: error.message };
       }
-      logger.error('Action failed', { error });
+      logger.error('Action failed', { requestId: await currentRequestId(), error });
       return { ok: false, error: 'Something went wrong. Please try again.' };
     }
   };

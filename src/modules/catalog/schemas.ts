@@ -1,10 +1,9 @@
 /** Zod schemas for catalog forms and actions. */
 import { z } from 'zod';
 import { config } from '@/config';
-import { slugSchema, uuidSchema } from '@/lib/validation';
+import { slugSchema, trimmedText as text, uuidSchema } from '@/lib/validation';
 import { COLOR, SIZE, variantKey } from './variants';
 
-const text = (max: number) => z.string().trim().max(max, `Use at most ${max} characters`);
 const required = (message: string, max: number) => text(max).min(1, message);
 const optionalId = z.union([z.literal(''), z.uuid()], { error: 'Choose from the list' });
 const hex = z.string().regex(/^#([0-9a-fA-F]{3}|[0-9a-fA-F]{6})$/, 'Use a hex color');

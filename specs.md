@@ -883,11 +883,14 @@ stateDiagram-v2
 - Storefront reads are cached with tags: `'use cache'` wrappers (`modules/catalog/storefront-cache.ts`, `cacheLife('hours')`), called only at request time so builds need no database. Every admin mutation expires the matching tags in the action (`updateTag`, which also refreshes the admin page). Catalog mutations always expire `catalog`.
 - Cart, checkout, account, admin: dynamic, uncached.
 - Images: `next/image` with `remotePatterns` from the active storage adapter's `publicHost`; uploads converted to WebP via `sharp`, max 2000px.
-- Targets: Lighthouse ≥ 90 (performance, a11y, SEO) on home, PLP, PDP.
+- Targets: Lighthouse ≥ 90 (performance, a11y, SEO) on home, PLP, PDP. Measured at P12: a11y 100, SEO 92–100, mobile performance 87–93; trimming Zod/react-hook-form/config from the client bundle is the remaining step.
+- `experimental.inlineCss` stays off: it repeats the whole stylesheet in every page's HTML and RSC payload.
 
 ---
 
 ## §15 Security
+
+Details and how-to: [docs/specs/security.md](docs/specs/security.md). Review findings (open ones too): [docs/security-review.md](docs/security-review.md).
 
 - Zod validation on every action input and route handler input.
 - Authorization in `defineAction` + layouts; never trust middleware alone.
@@ -896,11 +899,14 @@ stateDiagram-v2
 - Uploads: allow-list MIME (`image/jpeg|png|webp|avif`), max 5 MB, verify magic bytes with `sharp` metadata, re-encode, random UUID keys.
 - Webhooks: signature verification in adapter (Razorpay `X-Razorpay-Signature` HMAC-SHA256 of raw body; Shiprocket `x-api-key` token compared in constant time); replays are harmless (payments: `payment_events`; tracking: row lock + forward-only status).
 - Razorpay client callback: verify `HMAC_SHA256(razorpay_order_id + "|" + razorpay_payment_id, KEY_SECRET)` with `timingSafeEqual`; amount re-checked against our order.
-- Cron routes: `Authorization: Bearer ${CRON_SECRET}`.
-- Rate limits (P12): sign-in/up (Better Auth), contact form, newsletter, review submit, place order, pincode check, order lookup, search suggest.
-- Security headers in `next.config.ts`: CSP, HSTS, X-Content-Type-Options, Referrer-Policy, Permissions-Policy, frame-ancestors none.
+- Cron routes: `Authorization: Bearer ${CRON_SECRET}` (required in production).
+- Rate limits (`lib/rate-limit.ts`, Postgres counters): contact, newsletter, review, back-in-stock, return request, place order, order lookup, pincode, search suggest. Sign-in/up: Better Auth, database storage. Client IP = the trusted proxy's `x-forwarded-for` entry (`TRUSTED_PROXY_HOPS`).
+- Security headers (`config/security-headers.ts` via `next.config.ts`): static CSP (PPR rules out nonces, so `script-src` allows `'unsafe-inline'`), HSTS, nosniff, `X-Frame-Options: DENY`, Referrer-Policy, Permissions-Policy; no `X-Powered-By`.
+- Logs never contain query parameters or user input from errors (`lib/redact.ts`, applied in `logger` and to `console.error`/`warn`).
+- Email verification does not sign the visitor in (stops pre-account takeover).
 - Markdown rendered with sanitization (`rehype-sanitize`); no `dangerouslySetInnerHTML` except JSON-LD.
 - Order lookup / success page require order number **and** matching email or session ownership.
+- Dependabot (`.github/dependabot.yml`); GitHub secret scanning is enabled in repository settings by the owner.
 
 ---
 
@@ -911,7 +917,9 @@ stateDiagram-v2
 | Unit | Vitest | tax engine (GST slabs, inclusive/exclusive, CGST/SGST/IGST split), pricing, order & return state machines, money, datetime (IST, FY), India validators (PIN, mobile, GSTIN checksum), amount-in-words, schemas, config validation |
 | Integration | Vitest + test Postgres | services (catalog, cart, checkout, orders, returns, invoice numbering under concurrency) |
 | Contract | Vitest | every adapter vs its port suite (§6.5) |
-| E2E | Playwright | browse → size/color → cart → guest COD checkout → admin ships → customer tracks; Razorpay test-mode checkout; feature flags off smoke |
+| E2E | Playwright + axe (`tests/e2e/`) | browse/search filters, PDP, cart merge, guest COD → ship → lookup → exchange, GST split, admin product, features off, axe + keyboard; fails on CSP violations or page errors |
+
+How to run and write them: [docs/specs/testing.md](docs/specs/testing.md).
 
 **Definition of done for any task:** `pnpm lint && pnpm typecheck && pnpm test` pass; `pnpm build` passes at phase end; docs updated per AGENTS.md §Doc protocol; new reusable code listed in §19.
 
@@ -1016,6 +1024,14 @@ Test DB: the dev Supabase project from `.env` is disposable (`pnpm db:reset` wit
 | D91 | 2026-12-29 | GST report treats never-paid cancelled invoices as cancelled documents | No credit note exists for them |
 | D92 | 2026-12-29 | CSV import never deletes, needs every column, and changes stock only when edited and unchanged since export (`exported_stock`) | Safe round trips; an old file can't undo sales |
 | D93 | 2026-12-29 | postgres-js `max_pipeline: 1` | Pipelined queries hang on Supabase's transaction pooler |
+| D94 | 2026-12-29 | Email verification no longer signs the visitor in | A verification link sent to a victim would leave the attacker's password working |
+| D95 | 2026-12-29 | Errors are redacted (`lib/redact.ts`) before logging and audit | Drizzle errors include query parameters (personal data) |
+| D96 | 2026-12-29 | Rate limits are fixed-window counters in Postgres (own table + Better Auth's) | Works across serverless instances without a new service |
+| D97 | 2026-12-29 | Client IP is the entry added by the trusted proxy, not the first `x-forwarded-for` value | The first value can be spoofed off Vercel |
+| D98 | 2026-12-29 | Static CSP with `script-src 'unsafe-inline'`; Zod runs `jitless` in the browser | Nonces need fully dynamic pages (no PPR); Zod's JIT needs eval |
+| D99 | 2026-12-29 | `inlineCss` off; fonts use `display: 'optional'` | Inline CSS was repeated 4× per page; a late font swap delayed the largest paint |
+| D100 | 2026-12-29 | Lighthouse ≥ 90 not fully met on PLP/PDP (87–93); bundle trim deferred | Needs build-time config injection and lazy forms; owner chose to defer |
+| D101 | 2026-12-29 | E2E runs against a seeded Postgres with local storage in CI (flags edited with `sed`); remote DBs need `E2E_ALLOW_REMOTE_DB=true` | No Supabase project in CI; protects production data |
 
 ---
 
@@ -1073,12 +1089,12 @@ Pure functions, no DB. `engine.ts` exports `isGstCharged(config)`, `resolveTaxCl
 
 | Path | Exports | Use for | Phase |
 |------|---------|---------|-------|
-| `lib/utils.ts` | `cn`, `slugify`, `humanize`, `absoluteUrl`, `withoutKeys` | classNames, slugs, labels from keys, absolute links, copies without fields | 00, 03, 06 |
+| `lib/utils.ts` | `cn`, `slugify`, `humanize`, `selectOptions`, `absoluteUrl`, `withoutKeys` | classNames, slugs, labels from keys, select options, absolute links, copies without fields | 00, 03, 06, 12 |
 | `lib/price-summary.ts` | `priceSummary` | Price breakdown rows + "Includes ₹X GST" (checkout, order page, emails) | 06 |
 | `lib/address.ts` | `addressLines` | Printable address lines | 06 |
 | `lib/safely.ts` | `safely` | Wrap client server-action calls: network failures become `{ok:false}`; redirects pass | 05, 06 |
 | `lib/money.ts` | `formatMoney`, `toMinor`, `fromMinor`, `percentOff`, `allocate` | All money display/convert; MRP % off; exact pro-rata shares | 00, 07 |
-| `lib/datetime.ts` | `formatDate`, `formatDayMonth`, `formatDateTime`, `formatRelative`, `formatLocalDateTime`, `startOfDayInTz`, `financialYear`, `addDaysInTz`, `parseDay`, `toDay`, `formatMonth` | All date display & IST day math (`parseDay`/`toDay` ↔ date inputs) | 00, 04, 08, 10, 11 |
+| `lib/datetime.ts` | `formatDate`, `formatDayMonth`, `formatDateTime`, `formatRelative`, `formatLocalDateTime`, `formatYear`, `startOfDayInTz`, `financialYear`, `addDaysInTz`, `parseDay`, `toDay`, `formatMonth` | All date display & IST day math (`parseDay`/`toDay` ↔ date inputs) | 00, 04, 08, 10, 11, 12 |
 | `lib/schedule.ts` | `dayFieldSchema`, `checkDayOrder`, `toSchedule`, `toDays`, `isLive`, `describeSchedule`, `scheduleStatus` | "From day … to day" windows (coupons, banners) | 10 |
 | `lib/date-range.ts` | `parseDateRange`, `previousRange`, `bucketOf`, `bucketStart`, `bucketKeys`, `RANGE_PRESETS` | IST report ranges from the URL | 11 |
 | `lib/csv.ts` | `toCsv`, `csvResponse` | CSV downloads, safe against spreadsheet formulas | 10, 11 |
@@ -1087,15 +1103,19 @@ Pure functions, no DB. `engine.ts` exports `isGstCharged(config)`, `resolveTaxCl
 | `lib/india/states.ts` | `INDIAN_STATES`, `getStateByGstCode` | State selects, place of supply | 00 |
 | `lib/india/validators.ts` | `pincodeSchema`, `indianMobileSchema`, `gstinSchema`, `normalizeMobile` | Address/phone/GSTIN validation | 00 |
 | `lib/india/words.ts` | `amountInWordsINR` | Invoices | 00 |
-| `lib/validation.ts` | `emailSchema`, `uuidSchema`, `slugSchema`, `honeypotSchema`, `moneyInputSchema` (₹ string → paise), `paginationSchema`, `phoneSchema`, `optionalPhoneSchema`, `optionalGstinSchema`, `addressSchema`, `MAX_IMAGE_BYTES` | Shared Zod schemas and upload limit — never redefine | 00, 02, 03, 10 |
-| `lib/logger.ts` | `logger` | Logging | 00 |
+| `lib/validation.ts` | `emailSchema`, `uuidSchema`, `slugSchema`, `trimmedText`, `honeypotSchema`, `moneyInputSchema` (₹ string → paise), `paginationSchema`, `phoneSchema`, `optionalPhoneSchema`, `optionalGstinSchema`, `addressSchema`, `MAX_IMAGE_BYTES` | Shared Zod schemas and upload limit — never redefine | 00, 02, 03, 10, 12 |
+| `lib/logger.ts` | `logger`, `requestId` | Logging (redacted; UTC + IST times in production) | 00, 12 |
+| `lib/redact.ts` | `redact`, `redactError` | Strip values from error text before logging | 12 |
+| `lib/client-ip.ts` | `clientIp` | The caller's IP for limits and audit | 12 |
+| `config/security-headers.ts` | `securityHeaders` | CSP and other response headers | 12 |
 | `config/features.ts` | `isEnabled`, `requireFeature`, `FeatureGate` | Feature flags | 00 |
 | `core/errors.ts` | `AppError`, `NotFoundError`, `ForbiddenError`, `UnauthorizedError`, `ValidationError`, `ConflictError`, `OutOfStockError` | Errors thrown by services | 00 |
 | `core/types.ts` | `ActionResult`, `Paginated`, `Role`, `NavItem`, `ProductCardData`, `DeliveryEstimate`, `OrderAddress` | Shared domain types | 00, 04 |
 | `lib/action.ts` 🔒 | `defineAction` | Every mutation | 02 |
 | `lib/auth-client.ts` | `authClient` | Client-side auth calls | 02 |
 | `modules/auth/session.ts` 🔒 | `getSession`, `requireUser`, `requireRole`, `requireStaff` | Protecting pages | 02, 03 |
-| `modules/auth/roles.ts`, `next-path.ts` | `hasRole`, `safeNextPath`, `signInPath` | Role checks, safe redirects | 02 |
+| `modules/auth/roles.ts`, `next-path.ts` | `hasRole`, `STAFF_ROLES`, `safeNextPath`, `signInPath` | Role checks, safe redirects | 02, 12 |
+| `modules/orders/access.ts` 🔒 | `canViewOrder`, `requireViewableOrder` | Buyer/guest access to an order (IDOR guard) | 07, 12 |
 | `lib/list-params.ts` | `parseListParams`, `firstParam`, `oneOf`, `dayParam` | URL list state (search/sort/page), safe query values | 03, 11 |
 | `lib/db-helpers.ts` 🔒 | `paginate`, `contains`, `uniqueViolation`, `orNotFound`, `nextDocumentNumber`, `decrementIfAvailable` | Pagination, safe `ilike`, duplicate-key errors, 404 on lookups; FY document numbers, conditional stock updates | 03, 06 |
 | `lib/cache-tags.ts` | `tags.*` | Cache tags | 03 |
@@ -1117,7 +1137,7 @@ Pure functions, no DB. `engine.ts` exports `isGstCharged(config)`, `resolveTaxCl
 | `modules/orders/events.ts` 🔒 | `addOrderEvent`, `GUEST_ACTOR` | Order timeline | 07 |
 | `modules/orders/refunds.ts` 🔒 | `refundOrder`, `creditedLines` | Refunds + credit notes | 07 |
 | `adapters/payment` 🔒 | `getPayment`, `getEnabledPayments` | Creating, verifying and refunding payments | 06 |
-| `lib/rate-limit.ts` 🔒 | `rateLimit` | Throttling | 12 |
+| `lib/rate-limit.ts` 🔒 | `rateLimit`, `limitRequest`, `RATE_LIMITS`, `tooManyMessage`, `tooManyRequests` | Throttling: `defineAction({ rateLimit: 'contact' })` or `limitRequest` in routes | 12 |
 
 **Domain engines (pure)**
 
@@ -1149,7 +1169,7 @@ Pure functions, no DB. `engine.ts` exports `isGstCharged(config)`, `resolveTaxCl
 | `ConfirmDialog.tsx` | `ConfirmDialog` (destructive actions, any area) | 02 |
 | `ActionButton.tsx`, `ActionDialog.tsx`, `DialogFields.tsx` | `ActionButton` (one-click action), `ActionDialog` (small form → action), `DialogInput`, `DialogSelect`, `DialogTextarea` | 07, 08 |
 | `Markdown.tsx` | `Markdown` (sanitized markdown: descriptions, CMS) | 03 |
-| `admin/` | `PageHeader`, `DataTable` (`toolbar` for extra inputs), `useSelection`, `FormSection`, `StatusBadge`, `ImageUploader`, `KpiCard` (`change`, `hint`), `AdminSkeleton`, `DateRangeFields`, `DateRangePicker` (preset + custom range) | 03, 07, 11 |
+| `admin/` | `PageHeader`, `DataTable` (`toolbar` for extra inputs), `FilterSelect` (URL filter dropdown), `useSelection`, `FormSection`, `StatusBadge`, `ImageUploader`, `KpiCard` (`change`, `hint`), `AdminSkeleton`, `DateRangeFields`, `DateRangePicker` (preset + custom range) | 03, 07, 11 |
 | `../layout/SideNav.tsx` | `SideNav` (icon sidebar: admin and account) | 03 |
 | `Pagination.tsx` | `Pagination` (admin tables and storefront listings) | 04 |
 | `CountBadge.tsx` | `CountBadge` (count on header icons) | 09 |

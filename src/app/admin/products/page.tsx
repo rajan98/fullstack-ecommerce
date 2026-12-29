@@ -11,7 +11,7 @@ import { Button } from '@/components/ui/button';
 import { config } from '@/config';
 import { firstParam, parseListParams } from '@/lib/list-params';
 import { formatMoney } from '@/lib/money';
-import { humanize } from '@/lib/utils';
+import { humanize, selectOptions } from '@/lib/utils';
 import { requireStaff } from '@/modules/auth/session';
 import {
   ArchiveSelectedButton,
@@ -72,7 +72,7 @@ async function ProductTable({ searchParams }: Pick<PageProps<'/admin/products'>,
     {
       name: 'status',
       label: 'Status',
-      options: STATUSES.map((s) => ({ value: s, label: humanize(s) })),
+      options: selectOptions(STATUSES),
     },
     {
       name: 'categoryId',
@@ -90,7 +90,7 @@ async function ProductTable({ searchParams }: Pick<PageProps<'/admin/products'>,
     {
       name: 'gender',
       label: 'For',
-      options: config.catalog.genders.map((g) => ({ value: g, label: humanize(g) })),
+      options: selectOptions(config.catalog.genders),
     },
   ];
 

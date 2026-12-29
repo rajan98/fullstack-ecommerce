@@ -4,6 +4,7 @@ import Link from 'next/link';
 import { Suspense } from 'react';
 import { config } from '@/config';
 import { isEnabled } from '@/config/features';
+import { formatYear } from '@/lib/datetime';
 import { FooterPages } from '@/modules/cms/components/storefront/FooterPages';
 import { NewsletterForm } from '@/modules/newsletter/components/NewsletterForm';
 
@@ -18,10 +19,7 @@ const isCmsLink = (href: string) => href.startsWith('/pages/') || href === '/con
 async function CopyrightYear() {
   'use cache';
   cacheLife('hours');
-  return new Intl.DateTimeFormat('en', {
-    year: 'numeric',
-    timeZone: config.localization.timezone,
-  }).format(new Date());
+  return formatYear(new Date());
 }
 
 export function Footer() {

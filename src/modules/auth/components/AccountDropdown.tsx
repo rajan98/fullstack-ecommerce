@@ -12,9 +12,10 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
-import { authClient } from '@/lib/auth-client';
 
 async function signOut() {
+  // Loaded on demand: the header is on every page and most visitors never sign out.
+  const { authClient } = await import('@/lib/auth-client');
   await authClient.signOut();
   // A full reload is intentional: it drops any cached account pages.
   // eslint-disable-next-line @next/next/no-location-assign-relative-destination

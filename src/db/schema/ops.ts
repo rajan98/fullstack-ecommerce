@@ -1,5 +1,5 @@
-/** Admin audit trail (specs §7.2 Ops). */
-import { index, jsonb, pgTable, text } from 'drizzle-orm/pg-core';
+/** Admin audit trail and rate limit counters (specs §7.2 Ops). */
+import { index, integer, jsonb, pgTable, text, timestamp } from 'drizzle-orm/pg-core';
 import { createdAt, id } from '../columns';
 
 export const auditLogs = pgTable(
@@ -21,4 +21,15 @@ export const auditLogs = pgTable(
     index('audit_logs_actor_idx').on(t.actorId),
     index('audit_logs_entity_idx').on(t.entityType, t.entityId),
   ],
+).enableRLS();
+
+/** Fixed-window request counters (lib/rate-limit.ts); old rows are removed by the cleanup cron. */
+export const rateLimits = pgTable(
+  'rate_limits',
+  {
+    key: text('key').primaryKey(),
+    count: integer('count').notNull(),
+    windowStart: timestamp('window_start', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index('rate_limits_window_idx').on(t.windowStart)],
 ).enableRLS();

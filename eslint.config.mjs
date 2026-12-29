@@ -15,9 +15,23 @@ const dbImports = {
   message: 'UI code must not query the database; call a module service or action.',
 };
 
+// Dates and money must use the store's locale, currency and time zone (AGENTS.md §5).
+const localFormatting = [
+  'MemberExpression[property.name=/^toLocale(Date|Time)?String$/]',
+  "NewExpression[callee.object.name='Intl']",
+].map((selector) => ({
+  selector,
+  message: 'Format with src/lib/money.ts or src/lib/datetime.ts.',
+}));
+
 const eslintConfig = defineConfig([
   ...nextVitals,
   ...nextTs,
+  {
+    files: ['src/**/*.{ts,tsx}'],
+    ignores: ['src/lib/money.ts', 'src/lib/datetime.ts', '**/*.test.{ts,tsx}'],
+    rules: { 'no-restricted-syntax': ['error', ...localFormatting] },
+  },
   {
     files: ['**/*.{ts,tsx,js,mjs}'],
     ignores: ['src/adapters/**'],
@@ -28,6 +42,11 @@ const eslintConfig = defineConfig([
     files: ['src/components/**', 'src/hooks/**'],
     rules: { 'no-restricted-imports': ['error', { patterns: [vendorSdks, dbImports] }] },
   },
+  {
+    // Playwright fixtures call `use()`, which isn't the React hook.
+    files: ['tests/e2e/**'],
+    rules: { 'react-hooks/rules-of-hooks': 'off' },
+  },
   // Override default ignores of eslint-config-next.
   globalIgnores([
     // Default ignores of eslint-config-next:
@@ -35,6 +54,8 @@ const eslintConfig = defineConfig([
     'out/**',
     'build/**',
     'next-env.d.ts',
+    'test-results/**',
+    'playwright-report/**',
   ]),
 ]);
 

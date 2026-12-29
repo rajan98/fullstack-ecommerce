@@ -4,6 +4,7 @@ import { sendContactMessageAction } from './actions';
 const send = vi.hoisted(() => vi.fn(async () => true));
 vi.mock('@/modules/notifications/send', () => ({ sendContactMessage: send }));
 vi.mock('@/modules/auth/session', () => ({ getSession: async () => null }));
+vi.mock('@/lib/rate-limit', () => ({ limitRequest: async () => 0, tooManyMessage: () => '' }));
 vi.mock('./service', () => ({}));
 
 const message = {

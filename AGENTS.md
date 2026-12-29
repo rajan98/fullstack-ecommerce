@@ -16,11 +16,13 @@ ShopNest — modular, white-label e-commerce app. Next.js (App Router) + React +
 
 | Item | Value |
 |------|-------|
-| Current phase | **Phase 12 not started** |
-| Last completed phase | 11 — Dashboard, reports, GST, audit (2026-12-29) · [docs/specs/reports.md](docs/specs/reports.md) |
-| Next action | Implement [Phase 12](docs/phases/phase-12-hardening.md) using skill `implement-phase` |
+| Current phase | **Phase 13 not started** |
+| Last completed phase | 12 — Hardening (2026-12-29) · [security](docs/specs/security.md), [testing](docs/specs/testing.md) |
+| Next action | Implement [Phase 13](docs/phases/phase-13-deployment.md) using skill `implement-phase` |
 
 **MVP checkpoint reached:** the store can sell, fulfil, refund and take returns. Razorpay and Shiprocket are **disabled** (no credentials yet; Shiprocket is untested against the live API). Email provider is `console`. No GSTIN set, so orders carry no GST.
+
+**Before go-live:** open security findings #3–#6 ([review](docs/security-review.md)); trim the client bundle to get mobile Lighthouse ≥ 90 (specs §14); confirm the CI `e2e` job passes on GitHub.
 
 (Full status table: [docs/phases/README.md](docs/phases/README.md))
 
@@ -33,11 +35,12 @@ ShopNest — modular, white-label e-commerce app. Next.js (App Router) + React +
 | `pnpm dev` | Dev server | P00 |
 | `pnpm build` / `pnpm start` | Production build / run | P00 |
 | `pnpm lint` / `pnpm typecheck` / `pnpm format` / `pnpm format:check` | Quality | P00 |
-| `pnpm test` / `pnpm test:watch` / `pnpm test:e2e` | Vitest / Playwright | P00 / P12 |
+| `pnpm test` / `pnpm test:watch` | Vitest (set `TEST_DATABASE_URL` for DB tests) | P00 |
+| `pnpm test:e2e` | Playwright; run `pnpm build` first; remote dev DB needs `E2E_ALLOW_REMOTE_DB=true` ([testing](docs/specs/testing.md)) | P12 |
 | `pnpm db:generate` | Generate SQL migration from schema changes | P01 |
 | `pnpm db:migrate` | Apply migrations (uses `DIRECT_DATABASE_URL`) | P01 |
 | `pnpm db:studio` | Drizzle Studio | P01 |
-| `pnpm db:seed` | Demo fashion data (INR, Color × Size) | P01 (extended per phase) |
+| `pnpm db:seed` | Demo fashion data (INR, Color × Size); `--large` / `--large-remove` for 1,000 perf products | P01 (extended per phase) |
 | `pnpm db:reset` | Drop + re-migrate dev DB (`--seed`); needs `ALLOW_DB_RESET=true`, never prod | P01 |
 | `pnpm run setup` | Idempotent: migrate → buckets → (`--demo` seed) → doctor; admin user in P02 | P01 (final P13) |
 | `pnpm run doctor` | Validate config, env, DB, migrations, RLS, storage, email, payments, GST | P01 (final P13) |
@@ -65,7 +68,7 @@ Use `pnpm run` for `setup`/`doctor` — the bare forms are pnpm's own commands.
 | `src/emails/` | React Email templates + `components/` building blocks |
 | `scripts/` | db-migrate, db-reset, seed, setup, doctor (+ `lib/`) |
 | `drizzle/` | SQL migrations (never edit applied ones) |
-| `tests/contracts/`, `tests/helpers/` | Adapter contract suites · `makeConfig`, `withConfig` |
+| `tests/contracts/`, `tests/helpers/`, `tests/e2e/` | Adapter contract suites · `makeConfig`, `withConfig` · Playwright specs |
 | `docs/phases/` | Phase plans and status |
 | `docs/specs/` | ★ What is built and how to extend it (read before editing an area) |
 | `docs/shiprocket.md` | Store owner's Shiprocket setup |
@@ -120,6 +123,8 @@ Without `.env`, run the UI with `SKIP_ENV_VALIDATION=1`. Next.js docs for the in
 | Order / return statuses | specs §12 · `src/modules/orders/state.ts`, `src/modules/returns/state.ts` |
 | Dates / IST / financial year | specs §18.1 · `src/lib/datetime.ts` |
 | Cache tags | specs §14 · `src/lib/cache-tags.ts` |
+| Rate limits, CSP, logging | [docs/specs/security.md](docs/specs/security.md) · specs §15 |
+| Write or run tests | [docs/specs/testing.md](docs/specs/testing.md) · specs §16 |
 | Deploy / go live | skill `deploy-go-live` · Phase 13 |
 | Implement the next phase | skill `implement-phase` |
 
@@ -149,6 +154,7 @@ Without `.env`, run the UI with `SKIP_ENV_VALIDATION=1`. Next.js docs for the in
 
 | Date | Phase | Change |
 |------|-------|--------|
+| 2026-12-29 | 12 | Hardening: security review + fixes, rate limits, CSP/headers, cleanup cron, log redaction, performance, Playwright + axe suite, CI `e2e` job; migration `0011` |
 | 2026-12-29 | 11 | Admin dashboard, sales + GST reports with CSV, product CSV import/export, audit log, settings page, analytics (off); DB pipelining fix; migration `0010` |
 | 2026-12-29 | 10 | Coupons (checkout + GST), newsletter double opt-in + CSV, home banners carousel, CMS pages + contact form (seeded templates); migration `0009` |
 | 2026-12-29 | 09 | Optional modules: wishlist, reviews (moderation, ratings, fit), recently viewed, back-in-stock emails; `features-off` test; migration `0008` |

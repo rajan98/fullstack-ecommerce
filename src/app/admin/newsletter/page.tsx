@@ -8,7 +8,7 @@ import { Button } from '@/components/ui/button';
 import { requireFeature } from '@/config/features';
 import { formatDate } from '@/lib/datetime';
 import { firstParam, parseListParams } from '@/lib/list-params';
-import { humanize } from '@/lib/utils';
+import { humanize, selectOptions } from '@/lib/utils';
 import { requireRole } from '@/modules/auth/session';
 import { SUBSCRIBER_STATUSES, type SubscriberStatus } from '@/modules/newsletter/labels';
 import { listSubscribers } from '@/modules/newsletter/service';
@@ -61,7 +61,7 @@ async function Subscribers({ searchParams }: Pick<PageProps<'/admin/newsletter'>
           {
             name: 'status',
             label: 'Status',
-            options: SUBSCRIBER_STATUSES.map((value) => ({ value, label: humanize(value) })),
+            options: selectOptions(SUBSCRIBER_STATUSES),
           },
         ]}
         filterValues={filters}

@@ -40,8 +40,9 @@ export function ProductCard({ product, eager }: { product: ProductCardData; eage
             alt={image.alt}
             fill
             sizes={SIZES}
-            loading={eager ? 'eager' : 'lazy'}
-            fetchPriority={eager ? 'high' : 'auto'}
+            {...(eager
+              ? { preload: true, fetchPriority: 'high' as const }
+              : { loading: 'lazy' as const })}
             className="object-cover"
           />
         )}

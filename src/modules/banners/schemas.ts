@@ -1,8 +1,6 @@
 import { z } from 'zod';
 import { checkDayOrder, dayFieldSchema } from '@/lib/schedule';
-import { uuidSchema } from '@/lib/validation';
-
-const text = (max: number) => z.string().trim().max(max, `Use at most ${max} characters`);
+import { trimmedText as text, uuidSchema } from '@/lib/validation';
 
 /** A page on this site ("/sale") or a full https link. */
 const linkSchema = z

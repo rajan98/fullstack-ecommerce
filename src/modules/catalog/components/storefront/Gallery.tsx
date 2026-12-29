@@ -46,8 +46,10 @@ export function Gallery({ images }: Props) {
               alt={image.alt}
               fill
               sizes="(min-width: 768px) 50vw, 100vw"
-              loading={i === 0 ? 'eager' : 'lazy'}
-              fetchPriority={i === 0 ? 'high' : 'auto'}
+              // The first photo is the largest paint, so it's preloaded from <head>.
+              {...(i === 0
+                ? { preload: true, fetchPriority: 'high' as const }
+                : { loading: 'lazy' as const })}
               onMouseMove={zoomAtPointer}
               className="object-cover transition-transform duration-200 md:hover:scale-[1.8]"
             />

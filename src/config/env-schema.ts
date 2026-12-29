@@ -51,6 +51,8 @@ const envSchema = z.object({
   AWS_ACCESS_KEY_ID: optional,
   AWS_SECRET_ACCESS_KEY: optional,
   CRON_SECRET: optional,
+  /** Proxies in front of the app that append to X-Forwarded-For (default 1). */
+  TRUSTED_PROXY_HOPS: optional,
   ADMIN_EMAIL: optional,
   ADMIN_PASSWORD: optional,
 });

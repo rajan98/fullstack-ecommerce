@@ -9,6 +9,7 @@ import { StatusBadge } from '@/components/shared/admin/StatusBadge';
 import { formatDateTime } from '@/lib/datetime';
 import { dayParam, firstParam, oneOf, parseListParams } from '@/lib/list-params';
 import { formatMoney } from '@/lib/money';
+import { selectOptions } from '@/lib/utils';
 import { requireStaff } from '@/modules/auth/session';
 import {
   ORDER_TONES,
@@ -33,9 +34,6 @@ export default function OrdersPage({ searchParams }: PageProps<'/admin/orders'>)
   );
 }
 
-const options = <T extends string>(values: readonly T[], label: (value: T) => string) =>
-  values.map((value) => ({ value, label: label(value) }));
-
 async function OrderTable({ searchParams }: Pick<PageProps<'/admin/orders'>, 'searchParams'>) {
   await requireStaff();
   const query = await searchParams;
@@ -58,16 +56,16 @@ async function OrderTable({ searchParams }: Pick<PageProps<'/admin/orders'>, 'se
       rowId={(order) => order.id}
       searchPlaceholder="Order no., email or mobile…"
       filters={[
-        { name: 'status', label: 'Status', options: options(ORDER_STATUSES, statusLabel) },
+        { name: 'status', label: 'Status', options: selectOptions(ORDER_STATUSES, statusLabel) },
         {
           name: 'paymentStatus',
           label: 'Payment',
-          options: options(PAYMENT_STATUSES, statusLabel),
+          options: selectOptions(PAYMENT_STATUSES, statusLabel),
         },
         {
           name: 'paymentMethod',
           label: 'Method',
-          options: options(['razorpay', 'cod'], paymentMethodLabel),
+          options: selectOptions(['razorpay', 'cod'], paymentMethodLabel),
         },
       ]}
       filterValues={filters}

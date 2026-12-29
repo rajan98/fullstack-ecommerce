@@ -26,7 +26,7 @@ export default function AccountLayout({ children }: LayoutProps<'/account'>) {
           />
         </Suspense>
         <div className="min-w-0 space-y-6">
-          <Suspense fallback={<Skeleton className="h-64" aria-label="Loading" />}>
+          <Suspense fallback={<Skeleton className="h-64" role="status" aria-label="Loading" />}>
             <RequireUser>{children}</RequireUser>
           </Suspense>
         </div>

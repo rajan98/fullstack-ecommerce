@@ -7,7 +7,9 @@ import { createHmac, timingSafeEqual } from 'node:crypto';
 import { cookies } from 'next/headers';
 import { config } from '@/config';
 import { env } from '@/config/env';
+import { NotFoundError } from '@/core/errors';
 import { getSession } from '@/modules/auth/session';
+import { findOrderByNumber } from './service';
 
 export const ORDER_COOKIE = 'order_access';
 const MAX_ORDERS = 10;
@@ -55,4 +57,11 @@ export async function canViewOrder(order: { id: string; userId: string | null })
   const session = await getSession();
   if (order.userId && session?.user.id === order.userId) return true;
   return (await cookieOrderIds()).includes(order.id);
+}
+
+/** The order for buyer actions; "not found" for anyone who may not see it. */
+export async function requireViewableOrder(orderNumber: string) {
+  const order = await findOrderByNumber(orderNumber);
+  if (!order || !(await canViewOrder(order))) throw new NotFoundError('Order not found');
+  return order;
 }

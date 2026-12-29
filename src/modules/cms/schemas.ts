@@ -1,7 +1,11 @@
 import { z } from 'zod';
-import { emailSchema, honeypotSchema, slugSchema, uuidSchema } from '@/lib/validation';
-
-const text = (max: number) => z.string().trim().max(max, `Use at most ${max} characters`);
+import {
+  emailSchema,
+  honeypotSchema,
+  slugSchema,
+  trimmedText as text,
+  uuidSchema,
+} from '@/lib/validation';
 
 export const pageSchema = z.object({
   title: text(120).min(1, 'Enter a title'),

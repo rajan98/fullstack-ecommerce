@@ -1,6 +1,9 @@
 'use server';
 
-/** Cart mutations, open to guests. refresh() re-renders the page, including the header badge. */
+/**
+ * Cart mutations, public because guests shop too: each one acts only on the caller's own cart
+ * (cookie or session). refresh() re-renders the page, including the header badge.
+ */
 import { refresh } from 'next/cache';
 import { NotFoundError } from '@/core/errors';
 import { defineAction } from '@/lib/action';

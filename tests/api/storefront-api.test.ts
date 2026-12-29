@@ -7,6 +7,13 @@ import { GET as serviceability } from '../../src/app/api/shipping/serviceability
 const suggestProducts = vi.hoisted(() => vi.fn(async () => []));
 vi.mock('@/modules/catalog/storefront', () => ({ suggestProducts }));
 
+// Counting needs a database too (src/lib/rate-limit.test.ts).
+const limitRequest = vi.hoisted(() => vi.fn(async () => 0));
+vi.mock('@/lib/rate-limit', () => ({
+  limitRequest,
+  tooManyRequests: () => new Response(null, { status: 429 }),
+}));
+
 // The real factory needs the environment; CI has none.
 vi.mock('@/adapters/shipping', async () => {
   const { createManualShipping } = await import('../../src/adapters/shipping/manual');
@@ -45,5 +52,10 @@ describe('/api/search/suggest', () => {
     expect(suggestProducts).not.toHaveBeenCalled();
     await suggest(request('/api/search/suggest?q=%20tee%20'));
     expect(suggestProducts).toHaveBeenCalledWith('tee');
+  });
+
+  it('answers 429 over the limit', async () => {
+    limitRequest.mockResolvedValueOnce(30);
+    expect((await suggest(request('/api/search/suggest?q=tee'))).status).toBe(429);
   });
 });

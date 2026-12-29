@@ -8,7 +8,7 @@ import { StatusBadge } from '@/components/shared/admin/StatusBadge';
 import { requireFeature } from '@/config/features';
 import { formatDate } from '@/lib/datetime';
 import { firstParam, parseListParams } from '@/lib/list-params';
-import { humanize } from '@/lib/utils';
+import { humanize, selectOptions } from '@/lib/utils';
 import { requireStaff } from '@/modules/auth/session';
 import { RETURN_TONES } from '@/modules/returns/labels';
 import { listReturns } from '@/modules/returns/service';
@@ -49,12 +49,12 @@ async function ReturnTable({ searchParams }: Pick<PageProps<'/admin/returns'>, '
         {
           name: 'status',
           label: 'Status',
-          options: RETURN_STATUSES.map((value) => ({ value, label: humanize(value) })),
+          options: selectOptions(RETURN_STATUSES),
         },
         {
           name: 'type',
           label: 'Type',
-          options: RETURN_TYPES.map((value) => ({ value, label: humanize(value) })),
+          options: selectOptions(RETURN_TYPES),
         },
       ]}
       filterValues={filters}

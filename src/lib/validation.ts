@@ -9,6 +9,10 @@ import { fromMinor, toMinor } from './money';
 export const emailSchema = z.string().trim().toLowerCase().pipe(z.email('Enter a valid email'));
 
 /** Database record id. */
+/** A trimmed string with a length limit and a readable message. */
+export const trimmedText = (max: number) =>
+  z.string().trim().max(max, `Use at most ${max} characters`);
+
 export const uuidSchema = z.uuid('Invalid id');
 
 /** A field hidden from people that bots fill in; pair it with the `Honeypot` input. */

@@ -3,7 +3,16 @@
  * Keys and property names must match Better Auth's model and field names.
  */
 import { relations } from 'drizzle-orm';
-import { boolean, index, pgEnum, pgTable, text, timestamp } from 'drizzle-orm/pg-core';
+import {
+  bigint,
+  boolean,
+  index,
+  integer,
+  pgEnum,
+  pgTable,
+  text,
+  timestamp,
+} from 'drizzle-orm/pg-core';
 import { timestamps } from '../columns';
 
 export const userRole = pgEnum('user_role', ['customer', 'staff', 'admin']);
@@ -74,6 +83,16 @@ export const verification = pgTable(
   },
   (t) => [index('verification_identifier_idx').on(t.identifier)],
 ).enableRLS();
+
+/** Better Auth's sign-in/up limits, shared by every server instance. */
+export const rateLimit = pgTable('auth_rate_limits', {
+  id: text('id').primaryKey(),
+  key: text('key').notNull().unique(),
+  count: integer('count').notNull(),
+  /** Milliseconds since the epoch. */
+  lastRequest: bigint('last_request', { mode: 'number' }).notNull(),
+  ...timestamps,
+}).enableRLS();
 
 export const userRelations = relations(user, ({ many }) => ({
   sessions: many(session),

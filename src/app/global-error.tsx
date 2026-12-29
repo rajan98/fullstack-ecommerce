@@ -3,11 +3,12 @@
 /** Last-resort boundary when the root layout itself fails (replaces <html>). */
 import { useEffect } from 'react';
 import { config } from '@/config';
+import { logger } from '@/lib/logger';
 import './globals.css';
 
 export default function GlobalError({ error, retry }: { error: unknown; retry: () => void }) {
   useEffect(() => {
-    console.error(error);
+    logger.error('Page crashed', { error });
   }, [error]);
 
   return (

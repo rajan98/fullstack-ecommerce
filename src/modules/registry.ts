@@ -4,6 +4,7 @@ import type { FeatureFlag } from '@/config';
 import type { NavItem, Role } from '@/core/types';
 import { adminModule } from './admin/module';
 import { analyticsModule } from './analytics/module';
+import { STAFF_ROLES } from './auth/roles';
 import { authModule } from './auth/module';
 import { backInStockModule } from './back-in-stock/module';
 import { bannersModule } from './banners/module';
@@ -52,8 +53,6 @@ export const modules: ModuleManifest[] = [
   analyticsModule,
   authModule,
 ];
-
-const STAFF_ROLES: Role[] = ['staff', 'admin'];
 
 function enabled(manifests: ModuleManifest[]) {
   return manifests.filter((m) => !m.feature || isEnabled(m.feature));
