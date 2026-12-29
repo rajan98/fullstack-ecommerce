@@ -1,0 +1,72 @@
+# Phase 09 — Optional Features II: Coupons, Newsletter, Banners, CMS Pages
+
+| Status | Depends on | Skills | Spec sections |
+|--------|------------|--------|---------------|
+| not-started | 07 | `implement-phase`, `add-feature-module`, `db-schema-change`, `admin-crud` | §5, §7.2 (Marketing & content), §11 |
+
+## Goal
+
+Four toggleable marketing/content modules: coupons integrated into the pricing engine, double-opt-in newsletter, homepage banners, and CMS pages with a contact form.
+
+## Scope
+
+**In:** `coupons`, `newsletter`, `banners`, `cms` modules with admin CRUD and storefront UI.
+**Out:** sending newsletter campaigns (export CSV only), automatic promotions (BOGO), rich-text WYSIWYG (markdown only).
+
+## Tasks
+
+### 09.1 Coupons (`features.coupons`, admin only)
+- Schema `src/db/schema/marketing.ts`: `coupons`, `coupon_redemptions`.
+- Service: `validateCoupon(code, { subtotal, lines, userId, email })` → discount input for `pricing.ts` or `AppError` with reason (expired, not started, min subtotal, usage limit, per-customer limit, inactive, no eligible items); `redeem(tx, couponId, orderId, …)` increments `used_count` with conditional update (`used_count < usage_limit`).
+- Checkout integration (behind `isEnabled('coupons')`): coupon input in order summary → `applyCoupon` action stores code in an httpOnly cookie `checkout_coupon`; `previewTotals` and `placeOrder` re-validate and pass discount to `calculateTotals`; redemption inserted inside the order TX; `orders.coupon_code` set. Cancelled orders release usage (decrement `used_count`, delete redemption).
+- Admin `/admin/coupons`: CRUD (code uppercase unique, type, value, limits, dates, category scope multi-select, active), usage stats.
+
+### 09.2 Newsletter (`features.newsletter`)
+- Schema: `newsletter_subscribers`.
+- Footer form → `subscribe` action (`auth: 'public'`, honeypot field) → status `pending` + token → confirmation email → `/newsletter/confirm?token=` → `subscribed`. Every email has `/newsletter/unsubscribe?token=`.
+- Admin `/admin/newsletter` (admin): list, filter by status, CSV export (route handler with role check).
+
+### 09.3 Banners (`features.banners`)
+- Schema `src/db/schema/content.ts`: `banners`.
+- Admin `/admin/banners`: CRUD with image upload (storage adapter), CTA, schedule (starts/ends), active, drag reorder.
+- Home: `HeroCarousel` (accessible: pause button, keyboard, reduced-motion respects) showing active & in-window banners; falls back to config hero when none/disabled. Cache tag `banners`.
+
+### 09.4 CMS pages (`features.cmsPages`)
+- Schema: `pages`.
+- Admin `/admin/pages`: CRUD (slug, title, markdown body with preview, published, show in footer, SEO).
+- Storefront `/pages/[slug]` (sanitized markdown), footer automatically appends published pages with `show_in_footer`. Sitemap includes published pages.
+- Seed: About, Shipping & Returns, Privacy Policy, Terms of Service (template text using `config.site.name`/`config.contact`).
+- `/contact` page: form (name, email, subject, message, honeypot) → `sendContactMessage` action → email to `config.notifications.adminEmails` with reply-to.
+
+## Files
+
+Create: `src/db/schema/{marketing,content}.ts`, `src/modules/{coupons,newsletter,banners,cms}/**`, `src/app/admin/{coupons,newsletter,banners,pages}/**`, `src/app/(shop)/{pages/[slug],contact,newsletter/confirm,newsletter/unsubscribe}/**`, emails (`NewsletterConfirm`, `ContactMessage`), tests.
+Modify: `checkout/service.ts`, checkout summary UI, `Footer`, home page, `sitemap.ts`, seed.
+
+## Acceptance criteria
+
+- [ ] Coupon rules enforced (each reason has a clear message); totals correct with tax/shipping; usage limit safe under concurrency; cancelled order releases usage.
+- [ ] Newsletter double opt-in + unsubscribe work; CSV export admin-only.
+- [ ] Banners schedule correctly; home falls back to config hero.
+- [ ] CMS pages render sanitized markdown, appear in footer and sitemap.
+- [ ] Contact form sends email; honeypot blocks bots.
+- [ ] Each flag off → its UI/routes/actions/nav vanish; checkout still works without coupons (flags-off test extended).
+
+## Tests
+
+Coupon validation matrix, pricing with each coupon type, redemption concurrency, newsletter token flow, banner scheduling query, markdown sanitization (script tags stripped), flags-off test updated.
+
+## Docs to update
+
+AGENTS.md §2, §9 · specs.md §7.2, §11 (coupon integration details) · phases README.
+
+## Kickoff prompt
+
+```
+Use skill implement-phase. Implement docs/phases/phase-09-marketing-content.md.
+Read AGENTS.md, specs.md §5, §7.2 (Marketing & content), §11, and skills add-feature-module + admin-crud.
+```
+
+## Implementation notes
+
+_(implementer fills in)_
