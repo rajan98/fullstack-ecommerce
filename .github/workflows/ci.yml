@@ -51,10 +51,19 @@ jobs:
           cache: pnpm
       - run: pnpm install --frozen-lockfile
       - run: pnpm exec playwright install --with-deps chromium
-      - name: Use local file storage and a test GSTIN
+      # CI has no vendor accounts, so switch to providers that need no keys, whatever the store uses.
+      - name: Use keyless providers and a test GSTIN
         run: |
-          sed -i "s/storage: 'supabase'/storage: 'local'/" site.config.ts
-          sed -i "s/gstin: ''/gstin: '29ABCDE1234F1ZW'/" site.config.ts
+          sed -i \
+            -e "s/storage: '[a-z0-9]*'/storage: 'local'/" \
+            -e "s/email: 'resend'/email: 'console'/" \
+            -e "s/shipping: 'shiprocket'/shipping: 'manual'/" \
+            -e "s/rates: 'provider'/rates: 'flat'/" \
+            -e "s/razorpay: { enabled: true/razorpay: { enabled: false/" \
+            -e "/cod: {/,/}/ s/enabled: false/enabled: true/" \
+            -e "s/methods: \['email', 'google'\]/methods: ['email']/" \
+            -e "s/gstin: ''/gstin: '29ABCDE1234F1ZW'/" \
+            site.config.ts
       - run: pnpm db:migrate
       - run: pnpm db:seed
       - run: pnpm build

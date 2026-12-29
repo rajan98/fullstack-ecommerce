@@ -1032,6 +1032,7 @@ Test DB: the dev Supabase project from `.env` is disposable (`pnpm db:reset` wit
 | D99 | 2026-12-29 | `inlineCss` off; fonts use `display: 'optional'` | Inline CSS was repeated 4× per page; a late font swap delayed the largest paint |
 | D100 | 2026-12-29 | Lighthouse ≥ 90 not fully met on PLP/PDP (87–93); bundle trim deferred | Needs build-time config injection and lazy forms; owner chose to defer |
 | D101 | 2026-12-29 | E2E runs against a seeded Postgres with local storage in CI (flags edited with `sed`); remote DBs need `E2E_ALLOW_REMOTE_DB=true` | No Supabase project in CI; protects production data |
+| D102 | 2026-12-29 | Phase 13 delivered as one guide for Vercel + Supabase; Docker and migration workflow not built | Owner isn't deploying now and won't use other hosts |
 
 ---
 

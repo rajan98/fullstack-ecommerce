@@ -2,7 +2,7 @@
 
 | Status | Depends on | Skills | Spec sections |
 |--------|------------|--------|---------------|
-| not-started | 12 | `implement-phase`, `deploy-go-live` | §4, §15, §18 |
+| done (documentation; see Implementation notes) | 12 | `implement-phase`, `deploy-go-live` | §4, §15, §18 |
 
 ## Goal
 
@@ -54,12 +54,12 @@ Modify: `scripts/{setup,doctor,seed}.ts`, `next.config.ts`, `README.md`, `.env.e
 
 ## Acceptance criteria
 
-- [ ] Fresh clone → 5 README steps → working store locally with demo data.
-- [ ] `pnpm run setup` re-run is safe and reports "already done" steps.
-- [ ] Vercel production deploy works end-to-end (order with Razorpay test mode, webhook, invoice, cron).
-- [ ] `docker compose up` runs the app with local Postgres + local storage.
-- [ ] Migrations run via GitHub Action with protected environment.
-- [ ] Go-live checklist exists and is referenced from README.
+- [ ] Fresh clone → 5 README steps → working store locally with demo data. *(CI installs, migrates, seeds and tests on an empty Postgres; not tried on a brand-new Supabase project.)*
+- [x] `pnpm run setup` re-run is safe and reports "already done" steps.
+- [ ] Vercel production deploy works end-to-end (order with Razorpay test mode, webhook, invoice, cron). *(Deferred: not deploying yet.)*
+- [ ] `docker compose up` runs the app with local Postgres + local storage. *(Dropped for now: target is Vercel + Supabase.)*
+- [ ] Migrations run via GitHub Action with protected environment. *(Deferred: run by hand, guide §9.)*
+- [x] Go-live checklist exists and is referenced from README.
 
 ## Tests
 
@@ -78,4 +78,7 @@ Read AGENTS.md, specs.md §4, §15, §18, and skill deploy-go-live. Verify the R
 
 ## Implementation notes
 
-_(implementer fills in)_
+- Owner's scope (2026-12-29): no deployment planned; if it happens, Vercel + Supabase. The tasks above are the original plan.
+- Delivered: [docs/setup-and-go-live.md](../setup-and-go-live.md) (one guide instead of `deploy-vercel.md` + `go-live-checklist.md`), README quick start, `pnpm generate-secret`, `setup` adds policy page templates without `--demo`, CI `e2e` switches any keyed provider back to a keyless one.
+- Not built: Docker/compose, `migrate.yml`, extra `doctor` checks and their tests, `db:seed --purge-demo`.
+- Vercel Hobby rejects the sub-daily crons in `vercel.json`; production needs Pro.

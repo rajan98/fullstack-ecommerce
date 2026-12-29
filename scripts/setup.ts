@@ -22,6 +22,10 @@ async function setup() {
     if (process.argv.includes('--demo')) {
       const { seed } = await import('./lib/seed');
       await seed();
+    } else if (config.features.cmsPages) {
+      // The footer links to the policy pages, so a store without demo data needs them too.
+      const { seedPages } = await import('./lib/seed-pages');
+      console.log(`✓ Added ${await seedPages()} page templates`);
     }
   } finally {
     await sqlClient.end();

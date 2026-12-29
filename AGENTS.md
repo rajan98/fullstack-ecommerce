@@ -16,13 +16,13 @@ ShopNest — modular, white-label e-commerce app. Next.js (App Router) + React +
 
 | Item | Value |
 |------|-------|
-| Current phase | **Phase 13 not started** |
-| Last completed phase | 12 — Hardening (2026-12-29) · [security](docs/specs/security.md), [testing](docs/specs/testing.md) |
-| Next action | Implement [Phase 13](docs/phases/phase-13-deployment.md) using skill `implement-phase` |
+| Current phase | **None in progress.** Phase 14 (other clouds/vendors) is optional and not planned |
+| Last completed phase | 13 — Setup & go-live docs (2026-12-29) · [guide](docs/setup-and-go-live.md); nothing is deployed, Docker not built |
+| Next action | Owner's choice: try the app, rebrand, fix security findings #3–#6 |
 
 **MVP checkpoint reached:** the store can sell, fulfil, refund and take returns. Razorpay and Shiprocket are **disabled** (no credentials yet; Shiprocket is untested against the live API). Email provider is `console`. No GSTIN set, so orders carry no GST.
 
-**Before go-live:** open security findings #3–#6 ([review](docs/security-review.md)); trim the client bundle to get mobile Lighthouse ≥ 90 (specs §14); confirm the CI `e2e` job passes on GitHub.
+**Before go-live:** open security findings #3–#6 ([review](docs/security-review.md)); trim the client bundle to get mobile Lighthouse ≥ 90 (specs §14); follow the [checklist](docs/setup-and-go-live.md).
 
 (Full status table: [docs/phases/README.md](docs/phases/README.md))
 
@@ -45,6 +45,7 @@ ShopNest — modular, white-label e-commerce app. Next.js (App Router) + React +
 | `pnpm run setup` | Idempotent: migrate → buckets → (`--demo` seed) → doctor; admin user in P02 | P01 (final P13) |
 | `pnpm run doctor` | Validate config, env, DB, migrations, RLS, storage, email, payments, GST | P01 (final P13) |
 | `pnpm create-admin` | Create/promote admin from `ADMIN_EMAIL`/`ADMIN_PASSWORD` (also run by setup) | P02 |
+| `pnpm generate-secret` | Random value for `BETTER_AUTH_SECRET` / `CRON_SECRET` | P13 |
 
 Use `pnpm run` for `setup`/`doctor` — the bare forms are pnpm's own commands.
 
@@ -125,7 +126,7 @@ Without `.env`, run the UI with `SKIP_ENV_VALIDATION=1`. Next.js docs for the in
 | Cache tags | specs §14 · `src/lib/cache-tags.ts` |
 | Rate limits, CSP, logging | [docs/specs/security.md](docs/specs/security.md) · specs §15 |
 | Write or run tests | [docs/specs/testing.md](docs/specs/testing.md) · specs §16 |
-| Deploy / go live | skill `deploy-go-live` · Phase 13 |
+| Deploy / go live, new environment, what's switchable | [docs/setup-and-go-live.md](docs/setup-and-go-live.md) · skill `deploy-go-live` |
 | Implement the next phase | skill `implement-phase` |
 
 ## 7. Skills (`.github/skills/`)
@@ -154,6 +155,7 @@ Without `.env`, run the UI with `SKIP_ENV_VALIDATION=1`. Next.js docs for the in
 
 | Date | Phase | Change |
 |------|-------|--------|
+| 2026-12-29 | 13 | [Setup and go-live guide](docs/setup-and-go-live.md), `generate-secret`, `setup` adds policy pages without `--demo`, CI uses keyless providers |
 | 2026-12-29 | 12 | Hardening: security review + fixes, rate limits, CSP/headers, cleanup cron, log redaction, performance, Playwright + axe suite, CI `e2e` job; migration `0011` |
 | 2026-12-29 | 11 | Admin dashboard, sales + GST reports with CSV, product CSV import/export, audit log, settings page, analytics (off); DB pipelining fix; migration `0010` |
 | 2026-12-29 | 10 | Coupons (checkout + GST), newsletter double opt-in + CSV, home banners carousel, CMS pages + contact form (seeded templates); migration `0009` |
@@ -168,4 +170,3 @@ Without `.env`, run the UI with `SKIP_ENV_VALIDATION=1`. Next.js docs for the in
 | 2026-12-29 | 01 | Drizzle catalog schema + migrations, storage (Supabase/local) & email (console/Resend) adapters, seed/setup/doctor/reset, `/api/health`; Razorpay off |
 | 2026-12-29 | 00 | Foundation built: Next 16 + Cache Components, `site.config.ts` + validation, env checks, India toolkit, theme/shell, CI; new `docs/specs/` |
 | 2026-12-29 | Design | India + fashion profile: Razorpay/COD in P06, GST engine + invoices (§18), IST, Shiprocket as new P08 (old 08–13 → 09–14), returns/exchanges, back-in-stock, Shared Code Catalog (§19), skill `shared-code` |
-| 2026-12-29 | Design | Created specs.md, AGENTS.md, phase plans 00–13, skills |

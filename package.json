@@ -20,7 +20,8 @@
     "db:reset": "tsx --tsconfig tsconfig.scripts.json scripts/db-reset.ts",
     "setup": "tsx --tsconfig tsconfig.scripts.json scripts/setup.ts",
     "doctor": "tsx --tsconfig tsconfig.scripts.json scripts/doctor.ts",
-    "create-admin": "tsx --tsconfig tsconfig.scripts.json scripts/create-admin.ts"
+    "create-admin": "tsx --tsconfig tsconfig.scripts.json scripts/create-admin.ts",
+    "generate-secret": "node -e \"console.log(require('crypto').randomBytes(32).toString('base64url'))\""
   },
   "dependencies": {
     "@hookform/resolvers": "^7.0.38",

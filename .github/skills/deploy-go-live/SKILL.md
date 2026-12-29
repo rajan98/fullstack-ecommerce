@@ -5,17 +5,17 @@ description: "Set up, deploy, and take ShopNest live. Use when: first-time local
 
 # Setup, Deploy & Go Live
 
-Spec: `specs.md` §4 (env vars), §18 (India/GST). Detailed guides (after Phase 13): `docs/deploy-vercel.md`, `docs/deploy-docker.md`, `docs/go-live-checklist.md`, `docs/shiprocket.md` (P08), `docs/cloud-migration.md` (P14).
+Spec: `specs.md` §4 (env vars), §18 (India/GST). **Full guide: `docs/setup-and-go-live.md`** (keep it in step with any change to env vars, providers, flags or setup). Shiprocket: `docs/shiprocket.md`. Docker and other clouds are not built.
 
 ## Local setup
 ```
 pnpm install
 cp .env.example .env              # fill values; pnpm generate-secret for secrets; Razorpay TEST keys
 # edit site.config.ts (name, logo, colors, GST, payments, shipping, features)
-pnpm run setup --demo             # migrate → buckets → demo data → doctor (admin user from P02)
+pnpm run setup --demo             # migrate → buckets → admin → demo data → doctor
 pnpm dev
 ```
-No cloud yet? Set `providers.storage: 'local'`, `providers.email: 'console'`, `payments.razorpay.enabled: false` (COD only) and use `docker compose up db` for Postgres.
+Local storage (`providers.storage: 'local'`) avoids Supabase Storage in development; Postgres is still needed.
 Dev DB is disposable: `ALLOW_DB_RESET=true pnpm db:reset --seed`.
 `pnpm setup` / `pnpm doctor` without `run` are pnpm's own commands.
 
@@ -37,14 +37,7 @@ Dev DB is disposable: `ALLOW_DB_RESET=true pnpm db:reset --seed`.
 | bucket missing | `pnpm run setup` (runs `ensureBuckets`) |
 
 ## Deploy (Vercel + Supabase)
-1. Separate Supabase project for production (region ap-south-1 Mumbai) and staging for previews. Vercel function region `bom1`.
-2. Run migrations against prod: GitHub Action `migrate.yml` (preferred) or `pnpm db:migrate` with prod `DIRECT_DATABASE_URL`.
-3. Vercel: import repo, set all env vars for the selected providers, `NEXT_PUBLIC_SITE_URL=https://yourdomain`.
-4. Razorpay dashboard (after KYC) → live API keys → webhook `https://yourdomain/api/webhooks/razorpay` (events: payment.captured, payment.failed, order.paid, refund.processed) with secret → `RAZORPAY_WEBHOOK_SECRET` → redeploy.
-5. Crons from `vercel.json` (`/api/cron/expire-orders`, `/api/cron/sync-shipments`, `/api/cron/cleanup`) need `CRON_SECRET`. Schedules are UTC (IST = UTC+5:30).
-6. Domain + email DNS (SPF, DKIM, DMARC) for the email provider.
-7. `pnpm create-admin` against prod (or via `pnpm run setup`).
-8. GST: set `tax.gst.gstin` + `stateCode`, have a CA verify classes/HSN/slabs, review a test invoice.
+Follow `docs/setup-and-go-live.md` §6 (production DB, `.env.prod` setup, Vercel Pro, region `bom1`), §7 (Resend, Razorpay, Google) and §8 (checklist).
 
 ## Enable Shiprocket (any time after P08)
 Full steps and options: `docs/shiprocket.md`. No sandbox: every booking is real and charged.
@@ -53,12 +46,6 @@ Full steps and options: `docs/shiprocket.md`. No sandbox: every booking is real 
 3. Config: `providers.shipping: 'shiprocket'`; optional `shipping.rates: 'provider'`, `shipping.shiprocket.autoCreateShipment: true`.
 4. Webhook URL `https://yourdomain/api/webhooks/shipping` (URLs containing `shiprocket`/`sr`/`kr` are refused), token type `x-api-key`.
 5. `pnpm run doctor` → redeploy. Revert = set `providers.shipping: 'manual'`.
-
-## Deploy (Docker: Cloud Run / ECS / VM)
-`docker build -t shopnest .` → run with env → run migrations as a one-off job → schedule cron URLs with Cloud Scheduler / EventBridge using `Authorization: Bearer $CRON_SECRET`.
-
-## Go live
-Follow `docs/go-live-checklist.md` fully: Razorpay live keys + webhook, test UPI order + refund + credit note, GSTIN & invoice review, legal pages + grievance officer, contact info, email domain verified, backups, uptime check on `/api/health`, remove demo data.
 
 ## Rules
 - Never commit `.env*` files (except `.env.example`).

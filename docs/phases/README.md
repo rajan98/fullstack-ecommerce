@@ -20,7 +20,7 @@
 | 10 | [Optional features II: coupons, newsletter, banners, CMS](phase-10-marketing-content.md) | done | 07 | §5, §11 |
 | 11 | [Admin dashboard, reports, GST reports & audit](phase-11-dashboard-reports.md) | done | 07 | §8, §18.5 |
 | 12 | [Hardening: security, performance, a11y, e2e, duplicate-code audit](phase-12-hardening.md) | done | 08–11 | §15, §16, §19 |
-| 13 | [Setup automation, deployment & go-live](phase-13-deployment.md) | not-started | 12 | §4, §18 |
+| 13 | [Setup automation, deployment & go-live](phase-13-deployment.md) | done (docs; Docker/migrate workflow not built) | 12 | §4, §18 |
 | 14 | [Extra adapters & cloud portability (GCS, S3, Stripe, SMTP)](phase-14-cloud-portability.md) | not-started | 13 (any adapter can start after 06) | §6 |
 
 ```mermaid
@@ -32,6 +32,8 @@ graph LR
 ```
 
 **MVP checkpoint:** after Phase 07 the store can sell in India end to end (fashion catalog, cart, GST-correct checkout with Razorpay/COD, invoices, manual shipping, returns). Phase 08 adds Shiprocket (kept disabled until you enable it). Phases 09–11 add optional features and reporting; 12–13 make it production-ready.
+
+**Phase 14 is optional** and not planned: it is only needed to leave Supabase/Vercel or add Stripe or SMTP.
 
 ## Phase file template
 
