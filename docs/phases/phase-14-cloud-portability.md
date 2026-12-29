@@ -35,7 +35,7 @@ Prove the portability promise: add GCS and S3-compatible storage adapters, Strip
 - `scripts/migrate-storage.ts --from supabase --to gcs [--dry-run] [--visibility public|private|all]`: instantiate both adapters explicitly (not via config), iterate `from.list('')`, copy objects that don't `exist` on target, report counts. No DB changes needed (keys only).
 
 ### 14.7 Cloud migration guide (`docs/cloud-migration.md`)
-- **DB:** `pg_dump --no-owner --no-acl` from Supabase direct URL → `pg_restore` into Cloud SQL / RDS / Neon → update `DATABASE_URL` / `DIRECT_DATABASE_URL` (pooler notes: Cloud SQL Auth Proxy or PgBouncer; set `prepare` appropriately) → `pnpm doctor`. RLS flags carry over harmlessly.
+- **DB:** `pg_dump --no-owner --no-acl` from Supabase direct URL → `pg_restore` into Cloud SQL / RDS / Neon → update `DATABASE_URL` / `DIRECT_DATABASE_URL` (pooler notes: Cloud SQL Auth Proxy or PgBouncer; set `prepare` appropriately) → `pnpm run doctor`. RLS flags carry over harmlessly.
 - **Storage:** run `migrate-storage`, switch `providers.storage`, update env, redeploy (remotePatterns/CSP derive automatically).
 - **Hosting:** Docker image → Cloud Run / App Runner / ECS; crons via Cloud Scheduler / EventBridge.
 - **Rollback plan** and downtime-minimizing order of steps.

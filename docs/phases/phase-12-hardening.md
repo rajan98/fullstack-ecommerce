@@ -71,7 +71,7 @@ Modify: `src/db/schema/ops.ts`, `src/lib/action.ts`, `next.config.ts`, `vercel.j
 - [ ] No duplicated helpers/schemas found by the audit; specs §19 matches the code.
 - [ ] Lighthouse ≥ 90 on home, PLP, PDP; axe zero serious/critical.
 - [ ] All Playwright specs pass in CI.
-- [ ] `pnpm doctor` passes; no table without RLS.
+- [ ] `pnpm run doctor` passes; no table without RLS.
 
 ## Tests
 

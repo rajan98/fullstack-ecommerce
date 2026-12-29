@@ -4,8 +4,15 @@ import type { SiteConfig } from './schema';
 
 const optional = z.string().optional();
 
+const DEFAULTS = {
+  NODE_ENV: 'development',
+  STORAGE_PUBLIC_BUCKET: 'public-assets',
+  STORAGE_PRIVATE_BUCKET: 'private-assets',
+  LOCAL_STORAGE_DIR: './.storage',
+};
+
 const envSchema = z.object({
-  NODE_ENV: z.string().default('development'),
+  NODE_ENV: z.string().default(DEFAULTS.NODE_ENV),
   NEXT_PUBLIC_SITE_URL: z.url(),
   DATABASE_URL: z.string(),
   DIRECT_DATABASE_URL: optional,
@@ -14,9 +21,9 @@ const envSchema = z.object({
   GOOGLE_CLIENT_SECRET: optional,
   SUPABASE_URL: optional,
   SUPABASE_SECRET_KEY: optional,
-  STORAGE_PUBLIC_BUCKET: z.string().default('public-assets'),
-  STORAGE_PRIVATE_BUCKET: z.string().default('private-assets'),
-  LOCAL_STORAGE_DIR: z.string().default('./.storage'),
+  STORAGE_PUBLIC_BUCKET: z.string().default(DEFAULTS.STORAGE_PUBLIC_BUCKET),
+  STORAGE_PRIVATE_BUCKET: z.string().default(DEFAULTS.STORAGE_PRIVATE_BUCKET),
+  LOCAL_STORAGE_DIR: z.string().default(DEFAULTS.LOCAL_STORAGE_DIR),
   RESEND_API_KEY: optional,
   EMAIL_FROM: optional,
   SMTP_HOST: optional,
@@ -86,10 +93,18 @@ function requiredByConfig(cfg: SiteConfig, nodeEnv: string): (keyof Env)[] {
   return keys;
 }
 
+// `KEY=` lines in .env mean "not set".
+const withoutBlanks = (source: Record<string, string | undefined>) =>
+  Object.fromEntries(Object.entries(source).filter(([, v]) => v !== ''));
+
+/** Env with defaults but no validation, for the build phase and CI. */
+export function readEnvUnchecked(source: Record<string, string | undefined>): Env {
+  return { ...DEFAULTS, ...withoutBlanks(source) } as Env;
+}
+
 /** Validate env vars; throws listing every missing/invalid name (never values). */
 export function parseEnv(source: Record<string, string | undefined>, cfg: SiteConfig): Env {
-  // `KEY=` lines in .env mean "not set".
-  const values = Object.fromEntries(Object.entries(source).filter(([, v]) => v !== ''));
+  const values = withoutBlanks(source);
   const result = envSchema.safeParse(values);
   const problems = result.success
     ? []

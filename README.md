@@ -2,7 +2,7 @@
 
 Modular, white-label full-stack e-commerce built with Next.js, React, TypeScript, Postgres (Supabase) and pluggable cloud adapters. Launch profile: **India · clothing & footwear** (INR, IST, GST, Razorpay + COD, optional Shiprocket).
 
-> **Status:** Phase 00 (foundation) done; database and features next. See [docs/phases/README.md](docs/phases/README.md).
+> **Status:** Phases 00–01 (foundation, database, storage & email) done; accounts next. See [docs/phases/README.md](docs/phases/README.md).
 
 ## Highlights
 
@@ -11,7 +11,7 @@ Modular, white-label full-stack e-commerce built with Next.js, React, TypeScript
 - **Feature flags** — wishlist, reviews, coupons, newsletter, banners, CMS pages, recently viewed, returns & exchanges, back-in-stock, analytics, guest checkout.
 - **Cloud-portable** — Postgres via Drizzle (Supabase → Cloud SQL/RDS by URL change); storage, payments, email and shipping behind adapters.
 - **Reusable by design** — shared helpers/components catalogued in specs §19.
-- **Simple go-live** — `pnpm setup` and `pnpm doctor` (from Phase 01, finalized in Phase 12).
+- **Simple go-live** — `pnpm run setup` and `pnpm run doctor` (from Phase 01, finalized in Phase 13).
 
 ## Docs
 
@@ -25,12 +25,21 @@ Modular, white-label full-stack e-commerce built with Next.js, React, TypeScript
 
 ## Quick start
 
-Requires Node 22 and pnpm 10.
+Requires Node 22, pnpm 10 and a **development** Supabase project.
 
 ```sh
 pnpm install
-cp .env.example .env   # fill in values
-pnpm dev               # http://localhost:3000
+cp .env.example .env      # fill in values (see below)
+pnpm run setup --demo     # migrate, create storage buckets, seed demo products, check
+pnpm dev                  # http://localhost:3000
 ```
 
-To preview the UI without credentials, set `SKIP_ENV_VALIDATION=1` before `pnpm dev`. Full setup automation (`pnpm setup`) arrives in Phase 01 and is finalized in [Phase 13](docs/phases/phase-13-deployment.md).
+| `.env` value | Where in Supabase |
+|--------------|-------------------|
+| `DATABASE_URL` | Connect → **Transaction pooler** (port 6543) |
+| `DIRECT_DATABASE_URL` | Connect → **Session pooler** (port 5432) |
+| `SUPABASE_URL` | Project URL (`https://<ref>.supabase.co`) |
+| `SUPABASE_SECRET_KEY` | Project Settings → API Keys → secret key (`sb_secret_…`) |
+| `BETTER_AUTH_SECRET` | Your own random string: `node -e "console.log(require('crypto').randomBytes(32).toString('base64url'))"` |
+
+Razorpay and Resend are off by default (`site.config.ts`); add their keys and switch them on when ready. To preview the UI without credentials, set `SKIP_ENV_VALIDATION=1` before `pnpm dev`. `pnpm run doctor` checks the setup at any time.

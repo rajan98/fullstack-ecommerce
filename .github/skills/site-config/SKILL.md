@@ -28,7 +28,7 @@ Single source of truth for branding and store behavior. Spec: `specs.md` §3. Se
 | Returns window | `featureOptions.returns.windowDays` |
 | Legal / grievance officer | `legal.*` |
 | Turn a feature on/off | `features.<flag>` |
-| Switch storage/email | `providers.*` + set required env vars (`pnpm doctor` tells you which) |
+| Switch storage/email | `providers.*` + set required env vars (`pnpm run doctor` tells you which) |
 | Menus | `navigation.header`, `navigation.footer` |
 
 ## Add a new config key

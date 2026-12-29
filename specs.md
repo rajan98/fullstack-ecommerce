@@ -115,7 +115,8 @@ config/ is importable from everywhere. core/ imports nothing from app/modules/ad
 ├── .github/workflows/ci.yml
 ├── public/brand/             # logo.svg, logo-dark.svg, favicon.ico, og-image.png
 ├── drizzle/                  # generated SQL migrations (never edit applied ones)
-├── scripts/                  # setup.ts, doctor.ts, seed.ts, create-admin.ts, migrate-storage.ts
+├── scripts/                  # db-migrate, db-reset, seed, setup, doctor (+ lib/); create-admin, migrate-storage later
+├── tests/contracts/          # adapter contract suites
 ├── tests/e2e/                # Playwright
 └── src/
     ├── app/
@@ -349,7 +350,7 @@ export default defineConfig({
 **Rules**
 - All money values in config are **integers in minor units** (paise: 4900 = ₹49.00).
 - Tax rates in config are **percent numbers** (`5`, `18`, `0.25`); the engine converts to basis points internally.
-- A payment method/shipping provider is active only if enabled here **and** its env vars are present (`pnpm doctor` reports gaps).
+- A payment method/shipping provider is active only if enabled here **and** its env vars are present (`pnpm run doctor` reports gaps).
 - `src/config/index.ts` exports `config` (typed, frozen). Import it as `import { config } from '@/config'`.
 - Client components may import `config` (it contains no secrets).
 - Theme colors are injected as CSS variables in the root layout: `--primary`, `--primary-foreground`, `--brand-accent`, `--brand-accent-foreground` (auto black/white), `--radius`. A near-black `primary` is swapped with its foreground in dark mode. shadcn's `--accent` stays a neutral hover color.
@@ -361,7 +362,7 @@ export default defineConfig({
 
 ## §4 Environment Variables
 
-Rules live in `src/config/env-schema.ts`; `src/config/env.ts` (`server-only`) exports `env` and `src/instrumentation.ts` validates it when the server starts. Variables for a provider are **required only when that provider is selected/enabled** (`config.providers`, `config.payments.<id>.enabled`, `auth.methods`). `SKIP_ENV_VALIDATION=1` is for CI and UI-only local previews.
+Rules live in `src/config/env-schema.ts`; `src/config/env.ts` (`server-only`) exports `env` and `src/instrumentation.ts` validates it when the server starts (not during `next build`). Variables for a provider are **required only when that provider is selected/enabled** (`config.providers`, `config.payments.<id>.enabled`, `auth.methods`). `SKIP_ENV_VALIDATION=1` is for CI and UI-only local previews (defaults still apply).
 
 Local file: `.env` (or `.env.local`) — both gitignored; never commit. Use a **dev** Supabase project locally, never production.
 
@@ -369,7 +370,7 @@ Local file: `.env` (or `.env.local`) — both gitignored; never commit. Use a **
 |-----|---------------|---------|
 | `NEXT_PUBLIC_SITE_URL` | always | Absolute URL (emails, OAuth, webhooks, SEO) |
 | `DATABASE_URL` | always | Runtime Postgres URL. Supabase: **transaction pooler** (port 6543) → client uses `prepare: false` |
-| `DIRECT_DATABASE_URL` | migrations | Direct/session URL (port 5432) for drizzle-kit |
+| `DIRECT_DATABASE_URL` | migrations, scripts | Supabase **session pooler** (port 5432); the "direct connection" host is IPv6-only |
 | `BETTER_AUTH_SECRET` | always | 32+ random chars |
 | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | `auth.methods` has `google` | OAuth |
 | `SUPABASE_URL`, `SUPABASE_SECRET_KEY` | storage=`supabase` | Server-side storage access (service role / secret key — never exposed to browser) |
@@ -444,13 +445,13 @@ export interface StorageProvider {
   getSignedUrl(key: string, expiresInSeconds: number): Promise<string>; // private bucket
   exists(key: string, visibility: Visibility): Promise<boolean>;
   list(prefix: string, visibility: Visibility): AsyncIterable<string>; // for migrations
-  ensureBuckets(): Promise<void>;                                      // used by setup script
+  ensureBuckets(options?: { dryRun?: boolean }): Promise<{ missing: string[] }>; // setup; dryRun for doctor/health
   /** Hostname pattern for next/image remotePatterns */
   readonly publicHost: string | null;
 }
 ```
 
-**Rules:** DB stores **keys only** (e.g. `products/<productId>/<uuid>.webp`), never full URLs. URLs are built at render time via `getStorage().getPublicUrl(key)`. Key builders live in `src/lib/storage-keys.ts`. This makes moving providers a pure file copy (`scripts/migrate-storage.ts`).
+**Rules:** DB stores **keys only** (e.g. `products/<productId>/<uuid>.webp`), never full URLs. URLs are built at render time via `getStorage().getPublicUrl(key)`. Key builders live in `src/lib/storage-keys.ts`. This makes moving providers a pure file copy (`scripts/migrate-storage.ts`). Adapters take plain options; only the factory reads `env`. `local` returns relative `/api/files/...` URLs (private files need an HMAC-signed link).
 
 ### §6.2 Payment port
 
@@ -491,6 +492,8 @@ Factory: `getPayment(id)`, `getEnabledPayments()` (methods with `enabled: true` 
 export interface SendEmailInput { to: string | string[]; subject: string; react: React.ReactElement; replyTo?: string }
 export interface EmailProvider { readonly id: 'resend' | 'console' | 'smtp'; send(input: SendEmailInput): Promise<{ id: string }> }
 ```
+
+Adapters render the template to HTML + plain text (`render` from `react-email`); `console` writes to `.emails/` and sends nothing in production.
 
 Email sending goes through `src/modules/notifications/send.ts` helpers (e.g. `sendOrderConfirmation(order)`) which render React Email templates and never throw into the caller's transaction (errors logged).
 
@@ -731,7 +734,7 @@ export const updateProduct = defineAction(
 | Admin: customers, roles, coupons, newsletter export, GST reports, audit log, settings | | | ✓ |
 | Refunds, credit notes | | | ✓ |
 
-- First admin is created by `pnpm setup` / `pnpm create-admin` from `ADMIN_EMAIL` / `ADMIN_PASSWORD`.
+- First admin is created by `pnpm run setup` / `pnpm create-admin` from `ADMIN_EMAIL` / `ADMIN_PASSWORD`.
 
 ---
 
@@ -931,6 +934,14 @@ Test DB: the dev Supabase project from `.env` is disposable (`pnpm db:reset` wit
 | D26 | 2026-12-29 | `invoicePrefix` limited to 2 chars | Credit note `<prefix>C/YY-YY/000000` must be ≤ 16 |
 | D27 | 2026-12-29 | Implementation specs in `docs/specs/` | Future agents find what is built without reading the code |
 | D28 | 2026-12-29 | `agentRules` / `agentUpgrade` off in `next.config.ts` | Tooling must not rewrite `AGENTS.md` |
+| D29 | 2026-12-29 | `ensureBuckets({ dryRun })` returns missing buckets | doctor/health can check without creating |
+| D30 | 2026-12-29 | Adapter factories take options; only `index.ts` reads `env` | Contract tests run without a full `.env` |
+| D31 | 2026-12-29 | `public.immutable_array_to_string` for generated `search_vector` | `array_to_string` is not IMMUTABLE |
+| D32 | 2026-12-29 | `db:reset` drops tables/types/sequences, not the `public` schema | Keeps Supabase role grants |
+| D33 | 2026-12-29 | Scripts via `tsx` + `tsconfig.scripts.json`; `process.loadEnvFile` (no dotenv) | Stubs `server-only`; fewer deps |
+| D34 | 2026-12-29 | Env not validated during `next build`; validated at server start | Builds don't need runtime secrets |
+| D35 | 2026-12-29 | `react-email` package only | `@react-email/components` is deprecated |
+| D36 | 2026-12-29 | Razorpay disabled and email `console` until credentials exist | Owner has no keys yet; enable in `site.config.ts` |
 
 ---
 
@@ -955,7 +966,7 @@ Pure functions, no DB. `engine.ts` exports `resolveTaxClass(product, config)`, `
 | Rule | Detail |
 |------|--------|
 | Mode | `tax.mode='gst'` → this section; `'simple'` → single `tax.simple.rate`; `'none'` → zero tax |
-| Unregistered | `gst.gstin` empty → zero GST, documents titled "Bill of Supply"; `pnpm doctor` warns in production |
+| Unregistered | `gst.gstin` empty → zero GST, documents titled "Bill of Supply"; `pnpm run doctor` warns |
 | Class resolution | `product.tax_class` → `productTypes[product.product_type].taxClass` → `gst.defaultClass` |
 | HSN | `product.hsn_code` ?? class `hsn` |
 | Slab selection | Per **unit** after discount. Iterate slabs ascending: taxable = inclusive ? `round(net × 100 / (100 + rate))` : `net`; choose first slab where `taxable ≤ upToUnitValue` (last slab has no limit) |
@@ -1005,7 +1016,10 @@ Pure functions, no DB. `engine.ts` exports `resolveTaxClass(product, config)`, `
 | `lib/db-helpers.ts` 🔒 | `paginate`, `nextDocumentNumber(tx, kind, date)`, `decrementIfAvailable` | Pagination, FY sequences, conditional stock/usage updates | 03, 06 |
 | `lib/cache-tags.ts` | `tags.*` | Cache tags | 03 |
 | `lib/storage-keys.ts` | `productImageKey`, `categoryImageKey`, `bannerImageKey`, `sizeChartImageKey`, `returnImageKey` | Storage keys | 01 |
-| `lib/images.ts` 🔒 | `processImageUpload` | Validate + WebP convert uploads | 01 |
+| `lib/images.ts` 🔒 | `processImageUpload`, `MAX_IMAGE_BYTES` | Validate + WebP convert uploads | 01 |
+| `db/columns.ts` | `id`, `createdAt`, `timestamps`, `money` | Table columns | 01 |
+| `adapters/storage` 🔒 | `getStorage`, `getLocalStorage` | File storage | 01 |
+| `adapters/email` 🔒 | `getEmail` | Sending email | 01 |
 | `lib/rate-limit.ts` 🔒 | `rateLimit` | Throttling | 12 |
 
 **Domain engines (pure)**
@@ -1035,6 +1049,6 @@ Pure functions, no DB. `engine.ts` exports `resolveTaxClass(product, config)`, `
 | `storefront/` | `ProductCard`, `ProductGrid`, `Price`, `ColorSwatches`, `SizeSelector`, `SizeGuideDialog`, `PincodeChecker`, `Rating`, `Breadcrumbs`, `Pagination`, `EmptyState`, `JsonLd` | 04 |
 | `documents/` | `InvoiceDocument`, `CreditNoteDocument`, `PackingSlip` | 07 |
 
-**Email building blocks — `src/emails/components/`:** `EmailLayout`, `EmailButton`, `OrderItemsTable`, `AddressBlock` (P01, P06).
+**Email building blocks — `src/emails/components/`:** `EmailLayout`, `EmailButton` (P01), `OrderItemsTable`, `AddressBlock` (P06).
 
-**Test helpers — `tests/helpers/`:** `makeConfig(overrides)` / `withConfig(overrides, load)` in `config.ts` (P00), `db.ts` (test DB + `resetDb`), `factories.ts` (`createProduct`, `createVariant`, `createUser`, `createOrder`), `contracts/*` suites (P01–P06).
+**Test helpers — `tests/helpers/`:** `makeConfig(overrides)` / `withConfig(overrides, load)` in `config.ts` (P00), `localEnv` (`.env` values for contract tests, P01), `db.ts` (test DB + `resetDb`), `factories.ts` (`createProduct`, `createVariant`, `createUser`, `createOrder`); port suites in `tests/contracts/` (P01–P06).

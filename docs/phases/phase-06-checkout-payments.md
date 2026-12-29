@@ -114,4 +114,4 @@ Write tax/engine.ts, pricing.ts and state.ts with tests FIRST, then services, th
 
 ## Implementation notes
 
-_(implementer fills in)_
+_Owner note (2026-12-29): no Razorpay credentials yet. Build the Razorpay adapter and checkout fully, but keep `payments.razorpay.enabled: false` in `site.config.ts`; the owner will add `RAZORPAY_*` keys and test later. Verify with signature unit tests (known vectors) and COD end-to-end._

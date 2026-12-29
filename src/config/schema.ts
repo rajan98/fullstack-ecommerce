@@ -1,7 +1,8 @@
 /** Zod schema for site.config.ts (specs §3). Usage: export default defineConfig({ ... }) */
 import { z } from 'zod';
-import { getStateByGstCode } from '@/lib/india/states';
-import { gstinSchema, pincodeSchema } from '@/lib/india/validators';
+// Relative imports: next.config.ts loads this file and can't resolve "@/" aliases here.
+import { getStateByGstCode } from '../lib/india/states';
+import { gstinSchema, pincodeSchema } from '../lib/india/validators';
 
 export const FONT_KEYS = ['inter', 'poppins', 'manrope', 'dm-sans'] as const;
 export const PAYMENT_METHOD_IDS = ['razorpay', 'cod', 'stripe'] as const;

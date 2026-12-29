@@ -64,7 +64,7 @@ Modify: `src/db/schema/index.ts`, `src/modules/registry.ts`, `Header.tsx`, `scri
 - [ ] `pnpm create-admin` creates an admin; staff/admin see "Admin" in account menu.
 - [ ] Google button appears only when `auth.methods` includes `google`.
 - [ ] `next=https://evil.com` is ignored (open-redirect safe).
-- [ ] All new tables have RLS; `pnpm doctor` passes.
+- [ ] All new tables have RLS; `pnpm run doctor` passes.
 
 ## Tests
 

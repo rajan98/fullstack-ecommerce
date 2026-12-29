@@ -8,9 +8,10 @@ Next.js 16.5 (App Router, **Cache Components** on) · React 19.3 · TypeScript 5
 |------|---------|
 | Dev server with a filled `.env` (see `.env.example`) | `pnpm dev` |
 | UI only, no credentials (PowerShell) | `$env:SKIP_ENV_VALIDATION='1'; pnpm dev` |
+| Database, scripts, storage, email | [data-and-adapters.md](data-and-adapters.md) |
 | Quality gate (same as CI) | `pnpm lint; pnpm typecheck; pnpm format:check; pnpm test; pnpm build` |
 
-The server **refuses to start** when a variable required by `site.config.ts` is missing ([instrumentation.ts](../../src/instrumentation.ts)). The error lists names, never values.
+The server **refuses to start** when a variable required by `site.config.ts` is missing ([instrumentation.ts](../../src/instrumentation.ts)). The error lists names, never values. `next build` doesn't require them.
 
 ## Where things are
 

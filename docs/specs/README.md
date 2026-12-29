@@ -7,6 +7,7 @@
 | Spec | Covers | Built in |
 |------|--------|----------|
 | [foundation.md](foundation.md) | Project setup, config, env, feature flags, theme, layout, shared helpers, testing, Next 16 gotchas | Phase 00 |
+| [data-and-adapters.md](data-and-adapters.md) | Database, migrations, scripts, storage & email adapters, health, demo data | Phase 01 |
 
 ## Writing a spec
 

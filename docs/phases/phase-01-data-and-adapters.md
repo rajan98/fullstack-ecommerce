@@ -2,7 +2,9 @@
 
 | Status | Depends on | Skills | Spec sections |
 |--------|------------|--------|---------------|
-| not-started | 00 | `implement-phase`, `db-schema-change`, `add-provider-adapter`, `shared-code` | §4, §6, §7.1, §7.2 (Catalog), §19 |
+| done | 00 | `implement-phase`, `db-schema-change`, `add-provider-adapter`, `shared-code` | §4, §6, §7.1, §7.2 (Catalog), §19 |
+
+> What was built and how to extend it: [../specs/data-and-adapters.md](../specs/data-and-adapters.md)
 
 ## Goal
 
@@ -71,15 +73,15 @@ Modify: `package.json`, `next.config.ts`, `src/config/env.ts`, `.env.example`, `
 
 ## Acceptance criteria
 
-- [ ] `pnpm db:migrate` creates catalog tables on the user's Supabase project; all have RLS enabled.
-- [ ] `pnpm db:reset --seed` rebuilds the dev DB from scratch (and refuses without `ALLOW_DB_RESET=true`).
-- [ ] `pnpm doctor` prints all ✓ with valid env; fails with a clear ✗ when a var is missing.
-- [ ] `pnpm setup --demo` on the empty project creates buckets and seeds fashion products with placeholder images (re-running is safe).
-- [ ] Switching `providers.storage` to `local` works with no other code changes.
-- [ ] Switching `providers.email` to `console` works with no other code changes.
-- [ ] Storage + email contract tests pass for local/console.
-- [ ] No vendor SDK import outside `src/adapters/` (ESLint passes).
-- [ ] `/api/health` returns 200 with booleans.
+- [x] `pnpm db:migrate` creates catalog tables on the user's Supabase project; all have RLS enabled.
+- [x] `pnpm db:reset --seed` rebuilds the dev DB from scratch (and refuses without `ALLOW_DB_RESET=true`).
+- [x] `pnpm run doctor` prints all ✓ with valid env (console email and empty GSTIN show as warnings); fails with a clear ✗ when a var is missing.
+- [x] `pnpm run setup --demo` on the empty project creates buckets and seeds fashion products with placeholder images (re-running is safe).
+- [x] Switching `providers.storage` to `local` works with no other code changes.
+- [x] Switching `providers.email` to `console` works with no other code changes.
+- [x] Storage + email contract tests pass for local/console.
+- [x] No vendor SDK import outside `src/adapters/` (ESLint passes).
+- [x] `/api/health` returns 200 with booleans.
 
 ## Tests
 
@@ -98,4 +100,15 @@ Read AGENTS.md, specs.md §4, §6, §7.1, §7.2 (Catalog). Use skills db-schema-
 
 ## Implementation notes
 
-_(implementer fills in)_
+Deviations (specs §17 D29–D36):
+- `pnpm setup`/`doctor` are pnpm built-ins → use `pnpm run setup` / `pnpm run doctor`.
+- `products.search_vector` needs `immutable_array_to_string` (migration 0000).
+- `ensureBuckets({ dryRun })` returns `{ missing }`; adapters take options instead of importing `env`.
+- `db:reset` drops objects, not the `public` schema. Env loaded with `process.loadEnvFile`.
+- `react-email` only; adapters render HTML + text themselves.
+- Env not validated during `next build`.
+- Razorpay disabled and email `console` (owner has no keys yet).
+
+Verified against the dev Supabase project: migrate, reset, seed (30 products, 261 variants, 59 images), doctor, health, storage contract. Resend contract skipped (no key).
+
+Follow-ups: admin user step in `setup` (P02); uploaded files are not removed by `db:reset`.

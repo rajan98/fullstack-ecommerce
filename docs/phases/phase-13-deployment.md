@@ -6,7 +6,7 @@
 
 ## Goal
 
-Make "clone → configure → live" simple and repeatable: finalized `pnpm setup`/`pnpm doctor`, Vercel + Supabase production guide (Mumbai region), Docker image for any cloud, CI/CD for migrations, and an India-specific go-live checklist.
+Make "clone → configure → live" simple and repeatable: finalized `pnpm run setup`/`pnpm run doctor`, Vercel + Supabase production guide (Mumbai region), Docker image for any cloud, CI/CD for migrations, and an India-specific go-live checklist.
 
 ## Scope
 
@@ -16,12 +16,12 @@ Make "clone → configure → live" simple and repeatable: finalized `pnpm setup
 ## Tasks
 
 ### 13.1 Setup & doctor (final)
-- `pnpm setup` (idempotent): 1) load `.env`/`.env.local`, 2) `doctor --pre` (config + env), 3) migrate, 4) `ensureBuckets()`, 5) create admin, 6) `--demo` seed, 7) final `doctor` summary. Clear colored output with next steps.
-- `pnpm doctor`: config valid, env per provider, DB reachable, migrations up to date, RLS on all tables, buckets exist & public bucket readable, email provider send test (`--send-test-email to@x`), Razorpay keys valid + mode (test/live) shown, Shiprocket login (if selected), GST sanity (`tax.mode='gst'` with empty GSTIN in production → warning; seller state code valid), legal/grievance officer filled, `NEXT_PUBLIC_SITE_URL` https in production, `CRON_SECRET` set.
+- `pnpm run setup` (idempotent): 1) load `.env`/`.env.local`, 2) `doctor --pre` (config + env), 3) migrate, 4) `ensureBuckets()`, 5) create admin, 6) `--demo` seed, 7) final `doctor` summary. Clear colored output with next steps.
+- `pnpm run doctor`: config valid, env per provider, DB reachable, migrations up to date, RLS on all tables, buckets exist & public bucket readable, email provider send test (`--send-test-email to@x`), Razorpay keys valid + mode (test/live) shown, Shiprocket login (if selected), GST sanity (`tax.mode='gst'` with empty GSTIN in production → warning; seller state code valid), legal/grievance officer filled, `NEXT_PUBLIC_SITE_URL` https in production, `CRON_SECRET` set.
 - `pnpm generate-secret` helper prints a random `BETTER_AUTH_SECRET` / `CRON_SECRET`.
 
 ### 13.2 Vercel + Supabase (default path)
-- `docs/deploy-vercel.md`: create Supabase prod project (region **ap-south-1 Mumbai**; enable PITR/backups if plan allows) → Vercel function region `bom1` (Mumbai) → run `pnpm setup` against prod env (CI job preferred) → import repo in Vercel → set env vars (table) → deploy → Razorpay dashboard: live keys, webhook `https://domain/api/webhooks/razorpay` with events `payment.captured`, `payment.failed`, `order.paid`, `refund.processed` + secret → redeploy → custom domain → email DNS (SPF/DKIM/DMARC for Resend) → verify crons in `vercel.json` (UTC schedules with IST comments). Shiprocket section links to `docs/shiprocket.md`.
+- `docs/deploy-vercel.md`: create Supabase prod project (region **ap-south-1 Mumbai**; enable PITR/backups if plan allows) → Vercel function region `bom1` (Mumbai) → run `pnpm run setup` against prod env (CI job preferred) → import repo in Vercel → set env vars (table) → deploy → Razorpay dashboard: live keys, webhook `https://domain/api/webhooks/razorpay` with events `payment.captured`, `payment.failed`, `order.paid`, `refund.processed` + secret → redeploy → custom domain → email DNS (SPF/DKIM/DMARC for Resend) → verify crons in `vercel.json` (UTC schedules with IST comments). Shiprocket section links to `docs/shiprocket.md`.
 
 ### 13.3 Docker (any cloud: Cloud Run, ECS/App Runner, VM)
 - `next.config.ts` `output: 'standalone'`.
@@ -39,7 +39,7 @@ Make "clone → configure → live" simple and repeatable: finalized `pnpm setup
 1. pnpm install
 2. cp .env.example .env         # fill Supabase + auth secret (pnpm generate-secret) + Razorpay test keys
 3. edit site.config.ts          # name, logo, colors, GST, payments, shipping, features
-4. pnpm setup --demo            # migrate, buckets, admin, demo data
+4. pnpm run setup --demo        # migrate, buckets, admin, demo data
 5. pnpm dev                     # http://localhost:3000  · admin at /admin
 ```
 Plus "Deploy" links to docs, feature flag table, provider table (payments/shipping/storage/email with enable steps).
@@ -55,7 +55,7 @@ Modify: `scripts/{setup,doctor,seed}.ts`, `next.config.ts`, `README.md`, `.env.e
 ## Acceptance criteria
 
 - [ ] Fresh clone → 5 README steps → working store locally with demo data.
-- [ ] `pnpm setup` re-run is safe and reports "already done" steps.
+- [ ] `pnpm run setup` re-run is safe and reports "already done" steps.
 - [ ] Vercel production deploy works end-to-end (order with Razorpay test mode, webhook, invoice, cron).
 - [ ] `docker compose up` runs the app with local Postgres + local storage.
 - [ ] Migrations run via GitHub Action with protected environment.

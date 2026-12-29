@@ -12,28 +12,29 @@ Spec: `specs.md` §4 (env vars), §18 (India/GST). Detailed guides (after Phase 
 pnpm install
 cp .env.example .env              # fill values; pnpm generate-secret for secrets; Razorpay TEST keys
 # edit site.config.ts (name, logo, colors, GST, payments, shipping, features)
-pnpm setup --demo                 # doctor → migrate → buckets → admin → demo data
+pnpm run setup --demo             # migrate → buckets → demo data → doctor (admin user from P02)
 pnpm dev
 ```
 No cloud yet? Set `providers.storage: 'local'`, `providers.email: 'console'`, `payments.razorpay.enabled: false` (COD only) and use `docker compose up db` for Postgres.
 Dev DB is disposable: `ALLOW_DB_RESET=true pnpm db:reset --seed`.
+`pnpm setup` / `pnpm doctor` without `run` are pnpm's own commands.
 
 ## Supabase values
 | Env | Where in Supabase dashboard |
 |-----|-----------------------------|
 | `DATABASE_URL` | Connect → Transaction pooler (port 6543) |
-| `DIRECT_DATABASE_URL` | Connect → Direct or Session pooler (port 5432) |
+| `DIRECT_DATABASE_URL` | Connect → Session pooler (port 5432); the direct connection is IPv6-only |
 | `SUPABASE_URL` | Project settings → API → URL |
 | `SUPABASE_SECRET_KEY` | Project settings → API keys → secret/service role (server only) |
 
-## Troubleshooting `pnpm doctor`
+## Troubleshooting `pnpm run doctor`
 | ✗ Message | Fix |
 |-----------|-----|
 | env var missing for provider X | Add it, or switch provider in `site.config.ts` |
 | DB unreachable | Check URL/password; pooler URL for runtime, direct for migrations |
 | prepared statement errors | Runtime client must use `prepare: false` with transaction pooler |
 | table without RLS | Add `.enableRLS()` to the table, generate + migrate |
-| bucket missing | `pnpm setup` (runs `ensureBuckets`) |
+| bucket missing | `pnpm run setup` (runs `ensureBuckets`) |
 
 ## Deploy (Vercel + Supabase)
 1. Separate Supabase project for production (region ap-south-1 Mumbai) and staging for previews. Vercel function region `bom1`.
@@ -42,7 +43,7 @@ Dev DB is disposable: `ALLOW_DB_RESET=true pnpm db:reset --seed`.
 4. Razorpay dashboard (after KYC) → live API keys → webhook `https://yourdomain/api/webhooks/razorpay` (events: payment.captured, payment.failed, order.paid, refund.processed) with secret → `RAZORPAY_WEBHOOK_SECRET` → redeploy.
 5. Crons from `vercel.json` (`/api/cron/expire-orders`, `/api/cron/sync-shipments`, `/api/cron/cleanup`) need `CRON_SECRET`. Schedules are UTC (IST = UTC+5:30).
 6. Domain + email DNS (SPF, DKIM, DMARC) for the email provider.
-7. `pnpm create-admin` against prod (or via `pnpm setup`).
+7. `pnpm create-admin` against prod (or via `pnpm run setup`).
 8. GST: set `tax.gst.gstin` + `stateCode`, have a CA verify classes/HSN/slabs, review a test invoice.
 
 ## Enable Shiprocket (any time after P08)
@@ -50,7 +51,7 @@ Dev DB is disposable: `ALLOW_DB_RESET=true pnpm db:reset --seed`.
 2. Env: `SHIPROCKET_EMAIL`, `SHIPROCKET_PASSWORD`, `SHIPROCKET_WEBHOOK_TOKEN`.
 3. Config: `providers.shipping: 'shiprocket'`; optional `shipping.rates: 'provider'`, `shipping.shiprocket.autoCreateShipment: true`.
 4. Webhook URL `https://yourdomain/api/webhooks/shipping/shiprocket` with the token.
-5. `pnpm doctor` → redeploy. Revert = set `providers.shipping: 'manual'`.
+5. `pnpm run doctor` → redeploy. Revert = set `providers.shipping: 'manual'`.
 
 ## Deploy (Docker: Cloud Run / ECS / VM)
 `docker build -t shopnest .` → run with env → run migrations as a one-off job → schedule cron URLs with Cloud Scheduler / EventBridge using `Authorization: Bearer $CRON_SECRET`.

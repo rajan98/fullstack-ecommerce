@@ -26,8 +26,10 @@ Spec: `specs.md` §7 (conventions + all tables). DB is plain Postgres (Supabase-
 4. **Generate** — `pnpm db:generate`. **Read the generated SQL** in `drizzle/`; for things Drizzle can't express (sequences, generated tsvector, partial indexes if unsupported, check constraints) create a custom migration (`pnpm drizzle-kit generate --custom --name <name>`) and write SQL there.
 5. **Apply** — `pnpm db:migrate` (uses `DIRECT_DATABASE_URL`). Never edit a migration that has been applied anywhere; add a new one.
 6. **Seed** — update `scripts/seed.ts` idempotently (upsert by natural key: slug, sku, code, email).
-7. **Verify** — `pnpm doctor` (RLS + migrations check), `pnpm typecheck`, related service tests.
-8. **Docs** — update the table row in `specs.md` §7.2 (columns must match reality).
+7. **Verify** — `pnpm run doctor` (RLS + migrations check), `pnpm typecheck`, related service tests.
+8. **Docs** — update the table row in `specs.md` §7.2 (columns must match reality) and `docs/specs/`.
+
+Generated columns need IMMUTABLE expressions (use `public.immutable_array_to_string` for `text[]`). Details: `docs/specs/data-and-adapters.md`.
 
 ## Destructive changes (drop/rename column, change type)
 Do it in two steps across deploys when data exists: add new → backfill → switch code → drop old in a later migration. Ask the user before dropping data.

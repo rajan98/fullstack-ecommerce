@@ -56,9 +56,9 @@ Implement the Shiprocket adapter behind the `ShippingProvider` port so that swit
 - Shipping module manifest adds `adminNav` Shipments (staff+admin).
 
 ### 08.6 Doctor & docs
-- `pnpm doctor`: when shiprocket selected → login works, pickup location exists (`GET /settings/company/pickup`), webhook token set.
+- `pnpm run doctor`: when shiprocket selected → login works, pickup location exists (`GET /settings/company/pickup`), webhook token set.
 - `docs/shiprocket.md` (short): create API user, pickup location name must match config, webhook URL `https://<domain>/api/webhooks/shipping/shiprocket` + token, enable steps:
-  1. Set env vars. 2. `providers.shipping: 'shiprocket'`. 3. Optional `shipping.rates: 'provider'`, `autoCreateShipment: true`. 4. `pnpm doctor`. 5. Redeploy.
+  1. Set env vars. 2. `providers.shipping: 'shiprocket'`. 3. Optional `shipping.rates: 'provider'`, `autoCreateShipment: true`. 4. `pnpm run doctor`. 5. Redeploy.
 
 ## Files
 

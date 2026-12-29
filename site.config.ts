@@ -131,7 +131,8 @@ export default defineConfig({
   },
   // Key order = display order at checkout.
   payments: {
-    razorpay: { enabled: true, label: 'Pay online (UPI, Cards, Netbanking, Wallets)' },
+    // Off until Razorpay keys are added to .env (RAZORPAY_*); then set enabled: true.
+    razorpay: { enabled: false, label: 'Pay online (UPI, Cards, Netbanking, Wallets)' },
     cod: {
       enabled: true,
       label: 'Cash on Delivery',
@@ -161,7 +162,7 @@ export default defineConfig({
   },
   providers: {
     storage: 'supabase', // 'supabase' | 'local' | 'gcs' | 's3'
-    email: 'resend', // 'resend' | 'console' | 'smtp'
+    email: 'console', // 'resend' | 'console' | 'smtp' — console writes to .emails/ (dev)
     shipping: 'manual', // 'manual' | 'shiprocket'
   },
   auth: { methods: ['email'], requireEmailVerification: true },

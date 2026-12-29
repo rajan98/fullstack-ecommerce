@@ -16,9 +16,11 @@ ShopNest — modular, white-label e-commerce app. Next.js (App Router) + React +
 
 | Item | Value |
 |------|-------|
-| Current phase | **Phase 01 not started** |
-| Last completed phase | 00 — Foundation (2026-12-29) · details: [docs/specs/foundation.md](docs/specs/foundation.md) |
-| Next action | Implement [Phase 01](docs/phases/phase-01-data-and-adapters.md) using skill `implement-phase` (needs a filled `.env`) |
+| Current phase | **Phase 02 not started** |
+| Last completed phase | 01 — Database & adapters (2026-12-29) · [docs/specs/data-and-adapters.md](docs/specs/data-and-adapters.md) |
+| Next action | Implement [Phase 02](docs/phases/phase-02-auth-accounts.md) using skill `implement-phase` |
+
+Razorpay is **disabled** (no credentials yet; build it in P06, keep it off). Email provider is `console`.
 
 (Full status table: [docs/phases/README.md](docs/phases/README.md))
 
@@ -37,9 +39,11 @@ ShopNest — modular, white-label e-commerce app. Next.js (App Router) + React +
 | `pnpm db:studio` | Drizzle Studio | P01 |
 | `pnpm db:seed` | Demo fashion data (INR, Color × Size) | P01 (extended per phase) |
 | `pnpm db:reset` | Drop + re-migrate dev DB (`--seed`); needs `ALLOW_DB_RESET=true`, never prod | P01 |
-| `pnpm setup` | Idempotent: doctor → migrate → buckets → admin user (`--demo` seeds) | P01 (final P13) |
-| `pnpm doctor` | Validate config, env, DB, storage, email, payments, shipping, GST, RLS | P01 (final P13) |
+| `pnpm run setup` | Idempotent: migrate → buckets → (`--demo` seed) → doctor; admin user in P02 | P01 (final P13) |
+| `pnpm run doctor` | Validate config, env, DB, migrations, RLS, storage, email, payments, GST | P01 (final P13) |
 | `pnpm create-admin` | Create/promote admin from `ADMIN_EMAIL`/`ADMIN_PASSWORD` | P02 |
+
+Use `pnpm run` for `setup`/`doctor` — the bare forms are pnpm's own commands.
 
 ## 4. Directory Map (short)
 
@@ -59,8 +63,9 @@ ShopNest — modular, white-label e-commerce app. Next.js (App Router) + React +
 | `src/hooks/` | ★ Reusable client hooks (specs §19) |
 | `src/lib/` | ★ Reusable helpers: `action`, `money`, `datetime`, `india/*`, `validation`, `db-helpers`, `cache-tags`… (specs §19) |
 | `src/emails/` | React Email templates + `components/` building blocks |
-| `scripts/` | setup, doctor, seed, create-admin, migrate-storage |
-| `tests/helpers/` | `makeConfig`, `withConfig` |
+| `scripts/` | db-migrate, db-reset, seed, setup, doctor (+ `lib/`) |
+| `drizzle/` | SQL migrations (never edit applied ones) |
+| `tests/contracts/`, `tests/helpers/` | Adapter contract suites · `makeConfig`, `withConfig` |
 | `docs/phases/` | Phase plans and status |
 | `docs/specs/` | ★ What is built and how to extend it (read before editing an area) |
 
@@ -89,6 +94,7 @@ Without `.env`, run the UI with `SKIP_ENV_VALIDATION=1`. Next.js docs for the in
 | Change GST rates/HSN/slabs, seller GSTIN/state | `site.config.ts` → `tax` · specs §18.3 |
 | Enable Shiprocket | `providers.shipping` + env · `docs/shiprocket.md` (P08) · skill `deploy-go-live` |
 | Add a size/color/product type | `site.config.ts` → `catalog` · specs §3 |
+| Database, storage, email, scripts how-tos | [docs/specs/data-and-adapters.md](docs/specs/data-and-adapters.md) |
 | Add a config key | `src/config/schema.ts` · skill `site-config` · specs §3 |
 | Add an env var | `src/config/env-schema.ts` + `.env.example` · specs §4 |
 | Theme, layout, config, testing how-tos | [docs/specs/foundation.md](docs/specs/foundation.md) |
@@ -134,6 +140,7 @@ Without `.env`, run the UI with `SKIP_ENV_VALIDATION=1`. Next.js docs for the in
 
 | Date | Phase | Change |
 |------|-------|--------|
+| 2026-12-29 | 01 | Drizzle catalog schema + migrations, storage (Supabase/local) & email (console/Resend) adapters, seed/setup/doctor/reset, `/api/health`; Razorpay off |
 | 2026-12-29 | 00 | Foundation built: Next 16 + Cache Components, `site.config.ts` + validation, env checks, India toolkit, theme/shell, CI; new `docs/specs/` |
 | 2026-12-29 | Design | India + fashion profile: Razorpay/COD in P06, GST engine + invoices (§18), IST, Shiprocket as new P08 (old 08–13 → 09–14), returns/exchanges, back-in-stock, Shared Code Catalog (§19), skill `shared-code` |
 | 2026-12-29 | Design | Created specs.md, AGENTS.md, phase plans 00–13, skills |
