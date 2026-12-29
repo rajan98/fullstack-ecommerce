@@ -1,4 +1,4 @@
-/** pnpm run setup [--demo] — migrate, create buckets, optionally seed, then check. Safe to re-run. */
+/** pnpm run setup [--demo] — migrate, create buckets and admin, optionally seed, then check. */
 import './lib/load-env';
 import { config } from '@/config';
 import { parseEnv } from '@/config/env-schema';
@@ -14,16 +14,17 @@ async function setup() {
   const { missing } = await getStorage().ensureBuckets();
   console.log(missing.length ? `✓ Created buckets: ${missing.join(', ')}` : '✓ Buckets ready');
 
-  // The admin user step is added in Phase 02.
+  const { sqlClient } = await import('@/db/client');
+  try {
+    const { createAdmin } = await import('./lib/create-admin');
+    console.log(`✓ Admin: ${await createAdmin()}`);
 
-  if (process.argv.includes('--demo')) {
-    const { seed } = await import('./lib/seed');
-    const { sqlClient } = await import('@/db/client');
-    try {
+    if (process.argv.includes('--demo')) {
+      const { seed } = await import('./lib/seed');
       await seed();
-    } finally {
-      await sqlClient.end();
     }
+  } finally {
+    await sqlClient.end();
   }
 
   console.log('');

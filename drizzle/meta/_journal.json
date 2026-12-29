@@ -15,6 +15,13 @@
       "when": 1798525450569,
       "tag": "0001_catalog",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1798528113772,
+      "tag": "0002_auth_and_addresses",
+      "breakpoints": true
     }
   ]
 }

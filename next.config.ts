@@ -9,7 +9,8 @@ const nextConfig: NextConfig = {
   partialPrefetching: true,
   // Stop `next dev` from writing its own instructions into AGENTS.md.
   agentRules: false,
-  experimental: { agentUpgrade: false },
+  // authInterrupts enables forbidden() (403 pages).
+  experimental: { agentUpgrade: false, authInterrupts: true },
   images: {
     remotePatterns: storageHost
       ? [{ protocol: 'https', hostname: storageHost, pathname: '/storage/v1/object/public/**' }]

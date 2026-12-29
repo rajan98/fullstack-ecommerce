@@ -33,8 +33,8 @@ export default async function Page({ searchParams }: { searchParams: Promise<Rec
 All list state lives in the URL. No client fetching.
 
 ## Form
-- `useActionForm(createThing, thingInputSchema)` → RHF + zodResolver, maps `fieldErrors`, toasts result, redirects on success.
-- Group fields with `FormSection`; `SubmitButton` shows pending state.
+- `useActionForm({ schema, defaultValues, action })` (`src/hooks/`) → RHF + Zod, field errors, toasts. Fields: `components/shared/forms/*` (see `docs/specs/auth-and-accounts.md`).
+- Group fields with `FormSection`; `SubmitButton` (`shared/forms`) shows pending state.
 - Images: `ImageUploader` → stores **keys**; alt text required.
 - Edit and create share the same form component (`defaultValues` differ).
 
@@ -46,7 +46,7 @@ export const updateThing = defineAction(
 );
 ```
 - Roles: staff+admin for operational data; admin-only for customers, roles, coupons, refunds, settings (`specs.md` §10).
-- Deletion: `ConfirmDialog`; prefer archive when the entity is referenced by orders.
+- Deletion: `ConfirmDialog` (`components/shared/`); prefer archive when the entity is referenced by orders.
 - `audit` option exists from Phase 11 — add it to every admin mutation once available.
 
 ## Navigation

@@ -18,10 +18,13 @@
     "db:seed": "tsx --tsconfig tsconfig.scripts.json scripts/seed.ts",
     "db:reset": "tsx --tsconfig tsconfig.scripts.json scripts/db-reset.ts",
     "setup": "tsx --tsconfig tsconfig.scripts.json scripts/setup.ts",
-    "doctor": "tsx --tsconfig tsconfig.scripts.json scripts/doctor.ts"
+    "doctor": "tsx --tsconfig tsconfig.scripts.json scripts/doctor.ts",
+    "create-admin": "tsx --tsconfig tsconfig.scripts.json scripts/create-admin.ts"
   },
   "dependencies": {
+    "@hookform/resolvers": "^7.0.38",
     "@supabase/supabase-js": "^2.121.0",
+    "better-auth": "1.7.32",
     "class-variance-authority": "^0.7.1",
     "cn": "^0.5.2",
     "drizzle-orm": "^0.45.4",
@@ -33,6 +36,7 @@
     "react": "19.3.1",
     "react-dom": "19.3.1",
     "react-email": "^6.11.23",
+    "react-hook-form": "^7.94.0",
     "resend": "^6.51.2",
     "server-only": "^0.0.1",
     "shadcn": "^4.24.1",

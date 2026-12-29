@@ -8,7 +8,7 @@ export function Logo() {
   const darkSrc = config.theme.darkMode ? dark : undefined;
   // When the name is shown next to the image, the image is decorative.
   const imageAlt = showName ? '' : alt;
-  const imageProps = { width, height, unoptimized: true };
+  const imageProps = { width, height, unoptimized: true, loading: 'eager' as const };
 
   return (
     <Link href="/" className="flex min-w-0 items-center gap-2 font-semibold tracking-tight">

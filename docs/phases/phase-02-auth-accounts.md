@@ -2,7 +2,9 @@
 
 | Status | Depends on | Skills | Spec sections |
 |--------|------------|--------|---------------|
-| not-started | 01 | `implement-phase`, `db-schema-change`, `shared-code` | §7.2 (Auth & customers), §9, §10, §18.2, §19 |
+| done | 01 | `implement-phase`, `db-schema-change`, `shared-code` | §7.2 (Auth & customers), §9, §10, §18.2, §19 |
+
+> What was built and how to extend it: [../specs/auth-and-accounts.md](../specs/auth-and-accounts.md)
 
 ## Goal
 
@@ -56,15 +58,15 @@ Modify: `src/db/schema/index.ts`, `src/modules/registry.ts`, `Header.tsx`, `scri
 
 ## Acceptance criteria
 
-- [ ] Sign up → verification email (console adapter in dev) → verify → sign in → sign out works.
-- [ ] Forgot/reset password works.
-- [ ] `/account/*` redirects anonymous users to sign-in and back after login.
-- [ ] Addresses CRUD works with Indian validation (PIN, +91 mobile, state select, optional GSTIN); default flags are exclusive per user.
-- [ ] Shared form components are used by the address and profile forms (no inline duplicates) and listed in specs §19.
-- [ ] `pnpm create-admin` creates an admin; staff/admin see "Admin" in account menu.
-- [ ] Google button appears only when `auth.methods` includes `google`.
-- [ ] `next=https://evil.com` is ignored (open-redirect safe).
-- [ ] All new tables have RLS; `pnpm run doctor` passes.
+- [x] Sign up → verification email (console adapter in dev) → verify → sign in → sign out works.
+- [x] Forgot/reset password works.
+- [x] `/account/*` redirects anonymous users to sign-in and back after login.
+- [x] Addresses CRUD works with Indian validation (PIN, +91 mobile, state select, optional GSTIN); default flags are exclusive per user.
+- [x] Shared form components are used by the address and profile forms (no inline duplicates) and listed in specs §19.
+- [x] `pnpm create-admin` creates an admin; staff/admin see "Admin" in account menu.
+- [x] Google button appears only when `auth.methods` includes `google`.
+- [x] `next=https://evil.com` is ignored (open-redirect safe).
+- [x] All new tables have RLS; `pnpm run doctor` passes.
 
 ## Tests
 
@@ -83,4 +85,13 @@ Read AGENTS.md, specs.md §7.2 (Auth & customers), §9, §10. Check Better Auth 
 
 ## Implementation notes
 
-_(implementer fills in)_
+Deviations (specs §17 D37–D41):
+- `proxy.ts` (Next 16). `staff` role needs a custom access-control map. `forbidden()` needs `experimental.authInterrupts`.
+- Phone is `input: false` and saved by the profile action; `role` is never client-settable.
+- Added beyond the plan: `customSyntheticUser` (no account enumeration), `safeNextPath` rejects `/.//host`, `create-admin` resets the password of an unverified squatter account before promoting.
+- `useActionForm`, `SubmitButton`, `ConfirmDialog` built here (P03 reuses).
+- Address service test runs only with `TEST_DATABASE_URL`.
+
+Not verified: Google sign-in (no client credentials).
+
+Follow-ups: `/account/orders` and `/admin` menu links 404 until P07 / P03; persistent rate limits in P12.

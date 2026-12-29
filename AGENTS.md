@@ -16,9 +16,9 @@ ShopNest — modular, white-label e-commerce app. Next.js (App Router) + React +
 
 | Item | Value |
 |------|-------|
-| Current phase | **Phase 02 not started** |
-| Last completed phase | 01 — Database & adapters (2026-12-29) · [docs/specs/data-and-adapters.md](docs/specs/data-and-adapters.md) |
-| Next action | Implement [Phase 02](docs/phases/phase-02-auth-accounts.md) using skill `implement-phase` |
+| Current phase | **Phase 03 not started** |
+| Last completed phase | 02 — Auth & accounts (2026-12-29) · [docs/specs/auth-and-accounts.md](docs/specs/auth-and-accounts.md) |
+| Next action | Implement [Phase 03](docs/phases/phase-03-admin-catalog.md) using skill `implement-phase` |
 
 Razorpay is **disabled** (no credentials yet; build it in P06, keep it off). Email provider is `console`.
 
@@ -41,7 +41,7 @@ Razorpay is **disabled** (no credentials yet; build it in P06, keep it off). Ema
 | `pnpm db:reset` | Drop + re-migrate dev DB (`--seed`); needs `ALLOW_DB_RESET=true`, never prod | P01 |
 | `pnpm run setup` | Idempotent: migrate → buckets → (`--demo` seed) → doctor; admin user in P02 | P01 (final P13) |
 | `pnpm run doctor` | Validate config, env, DB, migrations, RLS, storage, email, payments, GST | P01 (final P13) |
-| `pnpm create-admin` | Create/promote admin from `ADMIN_EMAIL`/`ADMIN_PASSWORD` | P02 |
+| `pnpm create-admin` | Create/promote admin from `ADMIN_EMAIL`/`ADMIN_PASSWORD` (also run by setup) | P02 |
 
 Use `pnpm run` for `setup`/`doctor` — the bare forms are pnpm's own commands.
 
@@ -105,7 +105,7 @@ Without `.env`, run the UI with `SKIP_ENV_VALIDATION=1`. Next.js docs for the in
 | Add an admin list/form page | skill `admin-crud` · specs §13 |
 | Find a route | specs §8 |
 | Write a server action | specs §9 · `src/lib/action.ts` |
-| Auth/roles | specs §10 · `src/modules/auth/session.ts` |
+| Auth, roles, protected pages, forms | specs §10 · [docs/specs/auth-and-accounts.md](docs/specs/auth-and-accounts.md) |
 | Totals/GST/shipping math | specs §11, §18.3 · `src/modules/checkout/pricing.ts`, `src/modules/tax/engine.ts` |
 | Invoices / credit notes | specs §18.4 · `src/components/shared/documents/` |
 | Order / return statuses | specs §12 · `src/modules/orders/state.ts`, `src/modules/returns/state.ts` |
@@ -140,6 +140,7 @@ Without `.env`, run the UI with `SKIP_ENV_VALIDATION=1`. Next.js docs for the in
 
 | Date | Phase | Change |
 |------|-------|--------|
+| 2026-12-29 | 02 | Better Auth + roles, auth pages, account (profile, addresses, security), `defineAction`, shared form kit, `create-admin` |
 | 2026-12-29 | 01 | Drizzle catalog schema + migrations, storage (Supabase/local) & email (console/Resend) adapters, seed/setup/doctor/reset, `/api/health`; Razorpay off |
 | 2026-12-29 | 00 | Foundation built: Next 16 + Cache Components, `site.config.ts` + validation, env checks, India toolkit, theme/shell, CI; new `docs/specs/` |
 | 2026-12-29 | Design | India + fashion profile: Razorpay/COD in P06, GST engine + invoices (§18), IST, Shiprocket as new P08 (old 08–13 → 09–14), returns/exchanges, back-in-stock, Shared Code Catalog (§19), skill `shared-code` |

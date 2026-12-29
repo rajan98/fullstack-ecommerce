@@ -566,9 +566,9 @@ export interface ShippingProvider {
 
 | Table | Columns |
 |-------|---------|
-| `user` (Better Auth) | id text, name, email, email_verified, image, created_at, updated_at, **role** enum(`customer`,`staff`,`admin`) default customer, **phone**, banned, ban_reason, ban_expires (admin plugin) |
-| `session`, `account`, `verification` | Better Auth managed (generate with Better Auth CLI, then commit as Drizzle schema) |
-| `addresses` | id, user_id→user (cascade), label, full_name, phone (+91 mobile), line1, line2, landmark, city, state_code (GST state code, §18.2), postal_code (6-digit PIN for IN), country (ISO-2), gstin null (B2B), is_default_shipping, is_default_billing, timestamps |
+| `user` (Better Auth) | id text, name, email (unique), email_verified, image, **role** enum `user_role`(`customer`,`staff`,`admin`) default customer, **phone**, banned, ban_reason, ban_expires (admin plugin), timestamps |
+| `session`, `account`, `verification` | Better Auth fields (`session.impersonated_by`; `account.password` = scrypt hash). Generated with `npx auth generate`, adapted in `src/db/schema/auth.ts` |
+| `addresses` | id, user_id→user (cascade), label, full_name, phone (+91 mobile), line1, line2, landmark, city, state_code (GST state code, §18.2), postal_code (6-digit PIN for IN), country (ISO-2), gstin null (B2B), is_default_shipping, is_default_billing, timestamps. Partial unique indexes allow one default of each kind per user |
 
 **Cart [P05]**
 
@@ -721,10 +721,11 @@ export const updateProduct = defineAction(
 
 ## §10 Auth & Roles
 
-- Better Auth with Drizzle adapter; plugins: `admin` (roles, ban), built-in rate limiting. Email+password; email verification required (configurable); password reset; optional Google OAuth via `config.auth.methods`.
-- Helpers in `src/modules/auth/session.ts`: `getSession()`, `requireUser()` (redirects to `/sign-in?next=`), `requireRole(roles)` (403 page).
-- `middleware.ts` / `proxy.ts` does **optimistic** cookie-presence redirects for `/account/*` and `/admin/*`. Real checks happen in layouts **and** in every action (`defineAction`).
-- `next` redirect param must be a relative path (prevent open redirects).
+- Better Auth (1.7) with Drizzle adapter; plugins: `admin` (roles via access control in `modules/auth/roles.ts`, ban), `nextCookies`, built-in rate limiting. Email+password; email verification required (configurable); password reset revokes sessions; optional Google OAuth via `config.auth.methods`.
+- Helpers in `src/modules/auth/session.ts`: `getSession()` (request-time, once per request), `requireUser()` (redirects to `/sign-in?next=`), `requireRole(roles)` (`forbidden()` → 403 page).
+- `proxy.ts` does **optimistic** cookie-presence redirects for `/account/*` and `/admin/*`. Real checks happen in layouts, pages **and** every action (`defineAction`).
+- `next` redirect params go through `safeNextPath()` (same-site paths only).
+- Sign-up of an existing email returns a fake user identical to a new one (no account enumeration).
 - Role matrix:
 
 | Capability | customer | staff | admin |
@@ -942,6 +943,11 @@ Test DB: the dev Supabase project from `.env` is disposable (`pnpm db:reset` wit
 | D34 | 2026-12-29 | Env not validated during `next build`; validated at server start | Builds don't need runtime secrets |
 | D35 | 2026-12-29 | `react-email` package only | `@react-email/components` is deprecated |
 | D36 | 2026-12-29 | Razorpay disabled and email `console` until credentials exist | Owner has no keys yet; enable in `site.config.ts` |
+| D37 | 2026-12-29 | Custom Better Auth roles (`staff`) via `createAccessControl` | Admin plugin only knows `user`/`admin` by default |
+| D38 | 2026-12-29 | `authInterrupts` + `forbidden()` for wrong-role pages | 403 page without redirects |
+| D39 | 2026-12-29 | `useActionForm`, `SubmitButton`, `ConfirmDialog` built in P02 | Account forms needed them first; P03 reuses |
+| D40 | 2026-12-29 | `getSession` awaits `connection()`; account pages have their own Suspense | Partial prefetching forbids DB work and needs per-page boundaries |
+| D41 | 2026-12-29 | Schema generated with `npx auth` (`@better-auth/cli` is deprecated) | Supported tool |
 
 ---
 
@@ -1006,12 +1012,15 @@ Pure functions, no DB. `engine.ts` exports `resolveTaxClass(product, config)`, `
 | `lib/india/states.ts` | `INDIAN_STATES`, `getStateByGstCode` | State selects, place of supply | 00 |
 | `lib/india/validators.ts` | `pincodeSchema`, `indianMobileSchema`, `gstinSchema`, `normalizeMobile` | Address/phone/GSTIN validation | 00 |
 | `lib/india/words.ts` | `amountInWordsINR` | Invoices | 00 |
-| `lib/validation.ts` | `emailSchema`, `uuidSchema`, `moneyInputSchema` (₹ string → paise), `paginationSchema`, `addressSchema` (P02) | Shared Zod schemas — never redefine | 00, 02 |
+| `lib/validation.ts` | `emailSchema`, `uuidSchema`, `moneyInputSchema` (₹ string → paise), `paginationSchema`, `phoneSchema`, `optionalPhoneSchema`, `optionalGstinSchema`, `addressSchema` | Shared Zod schemas — never redefine | 00, 02 |
 | `lib/logger.ts` | `logger` | Logging | 00 |
 | `config/features.ts` | `isEnabled`, `requireFeature`, `FeatureGate` | Feature flags | 00 |
 | `core/errors.ts` | `AppError`, `NotFoundError`, `ForbiddenError`, `UnauthorizedError`, `ValidationError`, `ConflictError`, `OutOfStockError` | Errors thrown by services | 00 |
 | `core/types.ts` | `ActionResult`, `Paginated`, `Role`, `NavItem`, `OrderAddress` | Shared domain types | 00 |
-| `lib/action.ts` 🔒 | `defineAction`, `ActionResult` | Every mutation | 02 |
+| `lib/action.ts` 🔒 | `defineAction` | Every mutation | 02 |
+| `lib/auth-client.ts` | `authClient` | Client-side auth calls | 02 |
+| `modules/auth/session.ts` 🔒 | `getSession`, `requireUser`, `requireRole` | Protecting pages | 02 |
+| `modules/auth/roles.ts`, `next-path.ts` | `hasRole`, `safeNextPath`, `signInPath` | Role checks, safe redirects | 02 |
 | `lib/list-params.ts` | `parseListParams` | URL list state (search/sort/page) | 03 |
 | `lib/db-helpers.ts` 🔒 | `paginate`, `nextDocumentNumber(tx, kind, date)`, `decrementIfAvailable` | Pagination, FY sequences, conditional stock/usage updates | 03, 06 |
 | `lib/cache-tags.ts` | `tags.*` | Cache tags | 03 |
@@ -1036,7 +1045,7 @@ Pure functions, no DB. `engine.ts` exports `resolveTaxClass(product, config)`, `
 
 | Path | Use for | Phase |
 |------|---------|-------|
-| `useActionForm.ts` | RHF + Zod + defineAction result → field errors + toast | 03 |
+| `useActionForm.ts` | RHF + Zod + defineAction result → field errors + toast: `useActionForm({ schema, defaultValues, action })` | 02 |
 | `useDebounce.ts` | Search, pincode input | 04 |
 | `useUrlState.ts` | Read/update searchParams (filters, tabs) | 04 |
 
@@ -1044,11 +1053,12 @@ Pure functions, no DB. `engine.ts` exports `resolveTaxClass(product, config)`, `
 
 | Path | Components | Phase |
 |------|-----------|-------|
-| `forms/` | `FormInput`, `FormTextarea`, `FormSelect`, `FormCheckbox`, `MoneyInput` (₹ ↔ paise), `PhoneInput` (+91), `PincodeInput`, `StateSelect`, `GstinInput`, `AddressForm` (account + checkout + admin) | 02 |
-| `admin/` | `PageHeader`, `DataTable`, `FormSection`, `SubmitButton`, `ConfirmDialog`, `StatusBadge`, `ImageUploader`, `KpiCard`, `DateRangePicker` | 03, 11 |
+| `forms/` | `FormField`, `FormInput`, `FormTextarea`, `FormSelect`, `FormCheckbox`, `MoneyInput` (₹ ↔ paise), `PhoneInput` (+91), `PincodeInput`, `StateSelect`, `GstinInput`, `AddressForm` (account + checkout + admin), `SubmitButton` | 02 |
+| `ConfirmDialog.tsx` | `ConfirmDialog` (destructive actions, any area) | 02 |
+| `admin/` | `PageHeader`, `DataTable`, `FormSection`, `StatusBadge`, `ImageUploader`, `KpiCard`, `DateRangePicker` | 03, 11 |
 | `storefront/` | `ProductCard`, `ProductGrid`, `Price`, `ColorSwatches`, `SizeSelector`, `SizeGuideDialog`, `PincodeChecker`, `Rating`, `Breadcrumbs`, `Pagination`, `EmptyState`, `JsonLd` | 04 |
 | `documents/` | `InvoiceDocument`, `CreditNoteDocument`, `PackingSlip` | 07 |
 
 **Email building blocks — `src/emails/components/`:** `EmailLayout`, `EmailButton` (P01), `OrderItemsTable`, `AddressBlock` (P06).
 
-**Test helpers — `tests/helpers/`:** `makeConfig(overrides)` / `withConfig(overrides, load)` in `config.ts` (P00), `localEnv` (`.env` values for contract tests, P01), `db.ts` (test DB + `resetDb`), `factories.ts` (`createProduct`, `createVariant`, `createUser`, `createOrder`); port suites in `tests/contracts/` (P01–P06).
+**Test helpers — `tests/helpers/`:** `makeConfig(overrides)` / `withConfig(overrides, load)` in `config.ts` (P00), `localEnv` (`.env` values for contract tests, P01), `withTestDb` / `testDatabaseUrl` in `db.ts` (integration tests, P02), `factories.ts` (`createProduct`, `createVariant`, `createUser`, `createOrder`); port suites in `tests/contracts/` (P01–P06).

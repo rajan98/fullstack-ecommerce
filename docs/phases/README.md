@@ -9,7 +9,7 @@
 |---|-------|--------|------------|---------------|
 | 00 | [Foundation, config, India localization & shared toolkit](phase-00-foundation.md) | done | — | §2, §3, §5, §13, §18.1–2, §19 |
 | 01 | [Database & provider adapters (storage, email)](phase-01-data-and-adapters.md) | done | 00 | §4, §6, §7 |
-| 02 | [Authentication, accounts & shared form kit](phase-02-auth-accounts.md) | not-started | 01 | §9, §10, §18.2 |
+| 02 | [Authentication, accounts & shared form kit](phase-02-auth-accounts.md) | done | 01 | §9, §10, §18.2 |
 | 03 | [Admin panel & fashion catalog management](phase-03-admin-catalog.md) | not-started | 02 | §3, §7, §13, §14 |
 | 04 | [Storefront, search, SEO & pincode check](phase-04-storefront.md) | not-started | 03 | §6.4, §8, §13, §14 |
 | 05 | [Cart](phase-05-cart.md) | not-started | 04 | §7, §9 |

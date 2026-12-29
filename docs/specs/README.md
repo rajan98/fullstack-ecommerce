@@ -8,6 +8,7 @@
 |------|--------|----------|
 | [foundation.md](foundation.md) | Project setup, config, env, feature flags, theme, layout, shared helpers, testing, Next 16 gotchas | Phase 00 |
 | [data-and-adapters.md](data-and-adapters.md) | Database, migrations, scripts, storage & email adapters, health, demo data | Phase 01 |
+| [auth-and-accounts.md](auth-and-accounts.md) | Sign-in flows, roles, `defineAction`, account area, form kit | Phase 02 |
 
 ## Writing a spec
 

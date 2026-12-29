@@ -23,7 +23,8 @@ Build the admin shell and reusable admin building blocks, then full **fashion** 
 ### 03.2 Reusable admin components (`src/components/shared/admin/`, register each in specs §19)
 - `PageHeader` (title, description, actions slot).
 - `DataTable` — server-driven: reads `?q=&page=&pageSize=&sort=&dir=` via a `parseListParams(searchParams, allowedSorts)` helper (Zod); column defs; search box, sortable headers, pagination, row actions, bulk selection, empty state. No client-side data fetching.
-- `FormSection`, `SubmitButton` (pending state), `ConfirmDialog`, `StatusBadge`.
+- `useActionForm` (exists since P02), `FormInput`/`FormSelect` etc. from `shared/forms` — do not rebuild.
+- `FormSection`, `StatusBadge`; `SubmitButton` (`shared/forms`) and `ConfirmDialog` (`shared/`) already exist.
 - `ImageUploader` — multiple files, previews, drag to reorder, alt text input (required), optional **color tag** select (from product's Color values), remove; calls `uploadImage` action → returns `{ key, url }`.
 - `useActionForm(action, schema)` hook (`src/hooks/`): RHF + zodResolver, maps `fieldErrors`, toasts on result.
 - `src/lib/db-helpers.ts`: `paginate(query, params)` used by every list service.

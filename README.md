@@ -2,7 +2,7 @@
 
 Modular, white-label full-stack e-commerce built with Next.js, React, TypeScript, Postgres (Supabase) and pluggable cloud adapters. Launch profile: **India · clothing & footwear** (INR, IST, GST, Razorpay + COD, optional Shiprocket).
 
-> **Status:** Phases 00–01 (foundation, database, storage & email) done; accounts next. See [docs/phases/README.md](docs/phases/README.md).
+> **Status:** Phases 00–02 (foundation, database & adapters, accounts) done; admin catalog next. See [docs/phases/README.md](docs/phases/README.md).
 
 ## Highlights
 
@@ -30,7 +30,7 @@ Requires Node 22, pnpm 10 and a **development** Supabase project.
 ```sh
 pnpm install
 cp .env.example .env      # fill in values (see below)
-pnpm run setup --demo     # migrate, create storage buckets, seed demo products, check
+pnpm run setup --demo     # migrate, buckets, admin (ADMIN_EMAIL/PASSWORD), demo products, check
 pnpm dev                  # http://localhost:3000
 ```
 
