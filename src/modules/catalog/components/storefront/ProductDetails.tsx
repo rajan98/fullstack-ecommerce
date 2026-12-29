@@ -13,6 +13,8 @@ import { QuantityStepper } from '@/components/shared/storefront/QuantityStepper'
 import { SizeGuideDialog } from '@/components/shared/storefront/SizeGuideDialog';
 import { SizeSelector } from '@/components/shared/storefront/SizeSelector';
 import { config } from '@/config';
+import { isEnabled } from '@/config/features';
+import { NotifyMe } from '@/modules/back-in-stock/components/NotifyMe';
 import { AddToCartButton } from '@/modules/cart/components/AddToCartButton';
 import type { StorefrontProduct } from '../../storefront';
 import { COLOR, isAvailable, resolveVariant, SIZE } from '../../variants';
@@ -24,10 +26,12 @@ type Props = {
   product: Pick<StorefrontProduct, 'options' | 'variants' | 'images' | 'sizeChart'>;
   initialColor?: string;
   header: ReactNode;
+  /** Shown under the size buttons (e.g. how it fits). */
+  sizeNote?: ReactNode;
   children: ReactNode;
 };
 
-export function ProductDetails({ product, initialColor, header, children }: Props) {
+export function ProductDetails({ product, initialColor, header, sizeNote, children }: Props) {
   const { variants } = product;
   const colors = product.options.find((o) => o.name === COLOR)?.values ?? [];
   const sizes = product.options.find((o) => o.name === SIZE)?.values.map((v) => v.value) ?? [];
@@ -60,6 +64,9 @@ export function ProductDetails({ product, initialColor, header, children }: Prop
   const maxQuantity = variant && limited ? Math.min(MAX_QUANTITY, variant.stock) : MAX_QUANTITY;
 
   const images = product.images.filter((i) => !color || !i.color || i.color === color);
+  const canNotify = isEnabled('backInStock');
+  /** The chosen size is sold out, so offer an email instead of the cart. */
+  const waitingFor = canNotify && variant && !isAvailable(variant.stock) ? variant : undefined;
 
   function chooseColor(next: string) {
     setColor(next);
@@ -103,6 +110,7 @@ export function ProductDetails({ product, initialColor, header, children }: Prop
                 ),
               }))}
               selected={size}
+              selectSoldOut={canNotify}
               onSelect={(value) => {
                 setSize(value);
                 setQuantity(1);
@@ -114,6 +122,12 @@ export function ProductDetails({ product, initialColor, header, children }: Prop
                 Please select a size.
               </p>
             )}
+            {canNotify && soldOut && !ready && (
+              <p className="text-sm text-muted-foreground">
+                Pick your size to get an email when it’s back.
+              </p>
+            )}
+            {sizeNote}
           </div>
         )}
 
@@ -121,19 +135,23 @@ export function ProductDetails({ product, initialColor, header, children }: Prop
           <p className="text-sm font-medium text-brand-accent">Only {variant.stock} left</p>
         )}
 
-        <div className="flex gap-3">
-          <QuantityStepper value={quantity} max={maxQuantity} onChange={setQuantity} />
-          <AddToCartButton
-            size="lg"
-            className="flex-1"
-            variantId={variant?.id}
-            quantity={quantity}
-            disabled={soldOut}
-            onMissingVariant={() => setSizeMissing(true)}
-          >
-            <ShoppingBag /> {soldOut ? 'Sold out' : 'Add to cart'}
-          </AddToCartButton>
-        </div>
+        {waitingFor ? (
+          <NotifyMe key={waitingFor.id} variantId={waitingFor.id} />
+        ) : (
+          <div className="flex gap-3">
+            <QuantityStepper value={quantity} max={maxQuantity} onChange={setQuantity} />
+            <AddToCartButton
+              size="lg"
+              className="flex-1"
+              variantId={variant?.id}
+              quantity={quantity}
+              disabled={soldOut}
+              onMissingVariant={() => setSizeMissing(true)}
+            >
+              <ShoppingBag /> {soldOut ? 'Sold out' : 'Add to cart'}
+            </AddToCartButton>
+          </div>
+        )}
 
         {config.shipping.pincodeCheck && <PincodeChecker />}
         {children}

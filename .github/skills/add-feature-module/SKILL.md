@@ -5,7 +5,7 @@ description: "Create or modify a toggleable ShopNest feature module (wishlist, r
 
 # Add a Feature Module
 
-Spec: `specs.md` §2.2 (rules), §5 (modules & flags), §19 (shared code). Real examples after Phase 07/09: `src/modules/returns/`, `src/modules/wishlist/`, `src/modules/reviews/`.
+Spec: `specs.md` §2.2 (rules), §5 (modules & flags), §19 (shared code). Real examples (see `docs/specs/engagement.md`): `src/modules/back-in-stock/` (smallest), `wishlist/` (per-user UI on cached cards), `reviews/` (admin page, moderation, cache), `recently-viewed/` (client only), `returns/`.
 
 ## Steps
 1. **Flag** — `src/config/schema.ts`: add `features.<flag>: z.boolean().default(false)`; optional settings under `featureOptions.<flag>` with defaults. Set value in `site.config.ts`.

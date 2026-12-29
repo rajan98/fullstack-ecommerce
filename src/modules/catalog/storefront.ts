@@ -259,6 +259,20 @@ export const getRelatedProducts = (
     limit,
   );
 
+/** Cards for chosen products (wishlist, recently viewed), in the given order. */
+export async function getProductCardsByIds(ids: string[]): Promise<ProductCardData[]> {
+  if (ids.length === 0) return [];
+  const cheapest = cheapestVariant();
+  const cards = await findCards(
+    cheapest,
+    and(eq(products.status, 'active'), inArray(products.id, ids))!,
+    [asc(products.id)],
+    ids.length,
+  );
+  const byId = new Map(cards.map((card) => [card.id, card]));
+  return ids.flatMap((id) => byId.get(id) ?? []);
+}
+
 export async function suggestProducts(q: string, limit = 6) {
   const scope = await scopeCondition({ q });
   const cheapest = cheapestVariant();

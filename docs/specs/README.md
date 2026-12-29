@@ -15,6 +15,7 @@
 | [checkout.md](checkout.md) | GST, pricing, checkout, COD/Razorpay, orders, webhooks, expiry, emails | Phase 06 |
 | [orders.md](orders.md) | Fulfilment, refunds, credit notes, documents, buyer pages, returns, admin customers | Phase 07 |
 | [shipping.md](shipping.md) | Delivery options, manual and Shiprocket shipping, webhooks, tracking sync, shipments admin | Phase 08 |
+| [engagement.md](engagement.md) | Wishlist, reviews, recently viewed, back-in-stock; feature-module examples | Phase 09 |
 
 ## Writing a spec
 

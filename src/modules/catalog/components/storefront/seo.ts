@@ -1,6 +1,7 @@
 /** Metadata and structured data for storefront catalog pages. */
 import type { Metadata } from 'next';
 import { config } from '@/config';
+import { isEnabled } from '@/config/features';
 import { fromMinor } from '@/lib/money';
 import { absoluteUrl } from '@/lib/utils';
 import type { StorefrontProduct } from '../../storefront';
@@ -61,10 +62,23 @@ export function productJsonLd(product: StorefrontProduct) {
     url,
     brand: product.brand ? { '@type': 'Brand', name: product.brand } : undefined,
   };
+  const rating =
+    isEnabled('reviews') && product.ratingCount > 0
+      ? {
+          aggregateRating: {
+            '@type': 'AggregateRating',
+            ratingValue: product.ratingAvg,
+            reviewCount: product.ratingCount,
+          },
+        }
+      : {};
 
-  if (product.variants.length === 1) return { ...item(product.variants[0]!), ...common };
+  if (product.variants.length === 1) {
+    return { ...item(product.variants[0]!), ...common, ...rating };
+  }
   return {
     ...common,
+    ...rating,
     '@type': 'ProductGroup',
     productGroupID: product.id,
     variesBy: product.options.map((o) => `https://schema.org/${o.name.toLowerCase()}`),

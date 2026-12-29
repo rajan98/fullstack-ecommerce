@@ -21,6 +21,7 @@ import { contains, paginate } from '@/lib/db-helpers';
 import { processImageUpload } from '@/lib/images';
 import type { ListParams } from '@/lib/list-params';
 import { returnImageKey } from '@/lib/storage-keys';
+import { announceRestock } from '@/modules/catalog/restock';
 import { releaseStock, reserveStock } from '@/modules/catalog/stock';
 import { COLOR, SIZE } from '@/modules/catalog/variants';
 import { sendReturnUpdate } from '@/modules/notifications/send';
@@ -331,17 +332,14 @@ export async function schedulePickup(id: string, actorId: string) {
 /** The parcel arrived: put the returned units back in stock. */
 export async function markReturnReceived(id: string, actorId: string) {
   const detail = await getReturn(id);
+  const lines = detail.items.flatMap(({ orderItem, quantity }) =>
+    orderItem.variantId ? [{ variantId: orderItem.variantId, quantity }] : [],
+  );
   await db.transaction(async (tx) => {
     const request = await advance(tx, id, 'received', actorId, 'Returned items received');
-    await releaseStock(
-      tx,
-      detail.items.flatMap(({ orderItem, quantity }) =>
-        orderItem.variantId ? [{ variantId: orderItem.variantId, quantity }] : [],
-      ),
-      request.orderId,
-      'return',
-    );
+    await releaseStock(tx, lines, request.orderId, 'return');
   });
+  await announceRestock(lines.map((line) => line.variantId));
 }
 
 /** Refund the returned units (shipping is not refunded) with a credit note. */

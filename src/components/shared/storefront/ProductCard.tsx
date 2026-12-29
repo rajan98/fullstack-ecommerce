@@ -1,17 +1,21 @@
-/** Product tile: image (second image on hover), brand, name, price, color dots and quick add. */
+/** Product tile: image (second image on hover), brand, name, price, rating, color dots, wishlist heart and quick add. */
 import { ShoppingBag } from 'lucide-react';
 import Image from 'next/image';
 import Link from 'next/link';
+import { isEnabled } from '@/config/features';
 import type { ProductCardData } from '@/core/types';
 import { AddToCartButton } from '@/modules/cart/components/AddToCartButton';
+import { WishlistButton } from '@/modules/wishlist/components/WishlistButton';
 import { ColorSwatches } from './ColorSwatches';
 import { Price } from './Price';
+import { Rating } from './Rating';
 
 const SIZES = '(min-width: 1024px) 25vw, (min-width: 768px) 33vw, 50vw';
 const MAX_SWATCHES = 5;
 
 export function ProductCard({ product, eager }: { product: ProductCardData; eager?: boolean }) {
   const {
+    id,
     slug,
     name,
     brand,
@@ -21,6 +25,8 @@ export function ProductCard({ product, eager }: { product: ProductCardData; eage
     mrp,
     colors,
     inStock,
+    ratingAvg,
+    ratingCount,
     quickAddVariantId,
   } = product;
   const extraColors = colors.length - MAX_SWATCHES;
@@ -53,6 +59,9 @@ export function ProductCard({ product, eager }: { product: ProductCardData; eage
             Sold out
           </span>
         )}
+        {isEnabled('wishlist') && (
+          <WishlistButton productId={id} name={name} className="absolute top-2 right-2 z-10" />
+        )}
         {inStock && quickAddVariantId && (
           <AddToCartButton
             variantId={quickAddVariantId}
@@ -75,6 +84,7 @@ export function ProductCard({ product, eager }: { product: ProductCardData; eage
         </Link>
       </h3>
       <Price price={price} mrp={mrp} />
+      {isEnabled('reviews') && ratingCount > 0 && <Rating value={ratingAvg} count={ratingCount} />}
       <div className="flex items-center gap-1">
         <ColorSwatches colors={colors.slice(0, MAX_SWATCHES)} />
         {extraColors > 0 && <span className="text-xs text-muted-foreground">+{extraColors}</span>}

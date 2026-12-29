@@ -7,10 +7,12 @@ import { ProductGrid } from '@/components/shared/storefront/ProductGrid';
 import { ProductGridSkeleton } from '@/components/shared/storefront/skeletons';
 import { Button } from '@/components/ui/button';
 import { config } from '@/config';
+import { isEnabled } from '@/config/features';
 import type { ProductCardData } from '@/core/types';
 import { humanize } from '@/lib/utils';
 import type { MenuCategory } from '@/modules/catalog/storefront';
 import { getCategoryMenu, getHomeRows } from '@/modules/catalog/storefront-cache';
+import { RecentlyViewed } from '@/modules/recently-viewed/components/RecentlyViewed';
 
 export default function HomePage() {
   const primaryCategory = config.navigation.header[0];
@@ -40,6 +42,7 @@ export default function HomePage() {
       <Suspense fallback={<ProductGridSkeleton count={4} />}>
         <HomeCatalog />
       </Suspense>
+      {isEnabled('recentlyViewed') && <RecentlyViewed />}
     </>
   );
 }

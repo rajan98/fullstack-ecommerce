@@ -4,6 +4,7 @@
 import { ShoppingBag } from 'lucide-react';
 import Link from 'next/link';
 import { useRef } from 'react';
+import { CountBadge } from '@/components/shared/CountBadge';
 import { Button } from '@/components/ui/button';
 import {
   Sheet,
@@ -44,14 +45,7 @@ export function CartButton({ cart: serverCart }: { cart: CartView }) {
         className="relative"
       >
         <ShoppingBag />
-        {count > 0 && (
-          <span
-            aria-hidden
-            className="absolute -top-0.5 -right-0.5 min-w-4 rounded-full bg-brand-accent px-1 text-[10px] leading-4 font-semibold text-brand-accent-foreground"
-          >
-            {count > 99 ? '99+' : count}
-          </span>
-        )}
+        <CountBadge count={count} />
       </Button>
 
       <Sheet open={open} onOpenChange={setCartDrawer}>

@@ -34,6 +34,7 @@ import type { ListParams } from '@/lib/list-params';
 import { logger } from '@/lib/logger';
 import { slugify, withoutKeys } from '@/lib/utils';
 import { createsCycle, flattenTree } from './category-tree';
+import { announceRestock } from './restock';
 import type { CategoryInput, ProductInput, SizeChartInput, StockAdjustment } from './schemas';
 import { variantTitle } from './variants';
 
@@ -711,7 +712,7 @@ export type InventoryRow = Awaited<ReturnType<typeof listInventory>>['items'][nu
 /** Change stock and record why; refuses to go negative unless backorders are allowed. */
 export async function adjustStock(input: StockAdjustment, userId: string): Promise<number> {
   const { variantId, delta, reason, note } = input;
-  return db.transaction(async (tx) => {
+  const stock = await db.transaction(async (tx) => {
     const enough = config.commerce.inventory.allowBackorder
       ? undefined
       : sql`${productVariants.stock} + ${delta} >= 0`;
@@ -733,6 +734,8 @@ export async function adjustStock(input: StockAdjustment, userId: string): Promi
       .values({ variantId, delta, reason, note: orNull(note), createdBy: userId });
     return updated.stock;
   });
+  if (delta > 0) await announceRestock([variantId]);
+  return stock;
 }
 
 /** Latest stock changes of one variant, with who made them. */

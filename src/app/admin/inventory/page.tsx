@@ -7,16 +7,18 @@ import { PageHeader } from '@/components/shared/admin/PageHeader';
 import { StatusBadge } from '@/components/shared/admin/StatusBadge';
 import { Button } from '@/components/ui/button';
 import { config } from '@/config';
+import { isEnabled } from '@/config/features';
 import { formatDateTime } from '@/lib/datetime';
 import { firstParam, parseListParams } from '@/lib/list-params';
 import { uuidSchema } from '@/lib/validation';
 import { humanize } from '@/lib/utils';
 import { requireStaff } from '@/modules/auth/session';
+import { countPendingByVariant } from '@/modules/back-in-stock/service';
 import {
   AdjustStockButton,
   StockHistorySheet,
 } from '@/modules/catalog/components/admin/InventoryControls';
-import { getStockHistory, listInventory } from '@/modules/catalog/service';
+import { getStockHistory, listInventory, type InventoryRow } from '@/modules/catalog/service';
 
 export const metadata: Metadata = { title: 'Inventory' };
 
@@ -50,6 +52,9 @@ async function InventoryTable({
     listInventory(params, stock),
     variantId ? getStockHistory(variantId) : null,
   ]);
+  const waiting = isEnabled('backInStock')
+    ? await countPendingByVariant(data.items.map((row) => row.variantId))
+    : null;
 
   const { lowStockThreshold } = config.commerce.inventory;
   const listQuery = new URLSearchParams(
@@ -107,6 +112,14 @@ async function InventoryTable({
               </StatusBadge>
             ),
           },
+          ...(waiting
+            ? [
+                {
+                  header: 'Waiting',
+                  cell: (row: InventoryRow) => waiting.get(row.variantId) ?? '—',
+                },
+              ]
+            : []),
           {
             header: 'Actions',
             className: 'text-right',

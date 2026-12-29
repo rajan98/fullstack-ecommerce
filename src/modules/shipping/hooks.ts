@@ -3,9 +3,9 @@
  * autoCreateShipment) and cancels the booking of cancelled ones. Never throws.
  */
 import 'server-only';
-import { after } from 'next/server';
 import { getShipping } from '@/adapters/shipping';
 import { config } from '@/config';
+import { runAfterResponse } from '@/lib/background';
 import { logger } from '@/lib/logger';
 import { notifyAdminsShipmentProblem } from '@/modules/notifications/send';
 import { getOrder } from '@/modules/orders/service';
@@ -22,21 +22,13 @@ async function autoBook(orderId: string) {
   }
 }
 
-/** Courier calls take seconds, so they run after the buyer has had a response. */
-async function inBackground(task: () => Promise<void>) {
-  try {
-    after(task);
-  } catch {
-    await task(); // outside a request, e.g. a script
-  }
-}
-
 export async function afterOrderStatusChange(orderId: string, to: OrderStatus) {
   try {
     if (!getShipping().automated) return;
     if (to === 'cancelled') await cancelOrderShipments(orderId);
     if (to === 'confirmed' && config.shipping.shiprocket.autoCreateShipment) {
-      await inBackground(() => autoBook(orderId));
+      // Courier calls take seconds, so the buyer gets a response first.
+      await runAfterResponse(() => autoBook(orderId));
     }
   } catch (error) {
     logger.error('Shipping follow-up failed', { orderId, to, error });

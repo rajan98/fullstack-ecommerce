@@ -10,6 +10,7 @@ import { db, type Tx } from '@/db/client';
 import { orderItems, orders, payments } from '@/db/schema';
 import { nextDocumentNumber } from '@/lib/db-helpers';
 import { removeOrderedItems } from '@/modules/cart/service';
+import { announceRestock } from '@/modules/catalog/restock';
 import { releaseStock } from '@/modules/catalog/stock';
 import { addOrderEvent } from './events';
 import { notifyStatusChange } from './notify';
@@ -103,6 +104,7 @@ export async function transition(
   }: TransitionOptions = {},
 ): Promise<boolean> {
   const now = new Date();
+  let restocked: string[] = [];
   const changed = await db.transaction(async (tx) => {
     const [order] = await tx.select().from(orders).where(eq(orders.id, orderId)).for('update');
     if (!order) throw new NotFoundError('Order not found');
@@ -129,6 +131,7 @@ export async function transition(
     if (to === 'cancelled') {
       changes.cancelledAt = now;
       await releaseStock(tx, lines, orderId);
+      restocked = lines.map((line) => line.variantId);
     }
     await tx.update(orders).set(changes).where(eq(orders.id, orderId));
     await addOrderEvent(
@@ -153,6 +156,7 @@ export async function transition(
     const { afterOrderStatusChange } = await import('@/modules/shipping/hooks');
     await afterOrderStatusChange(orderId, to);
   }
+  await announceRestock(restocked);
   return changed;
 }
 

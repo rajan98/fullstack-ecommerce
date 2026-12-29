@@ -16,9 +16,9 @@ ShopNest — modular, white-label e-commerce app. Next.js (App Router) + React +
 
 | Item | Value |
 |------|-------|
-| Current phase | **Phase 09 not started** |
-| Last completed phase | 08 — Shiprocket shipping (2026-12-29) · [docs/specs/shipping.md](docs/specs/shipping.md) |
-| Next action | Implement [Phase 09](docs/phases/phase-09-engagement-features.md) using skill `implement-phase` |
+| Current phase | **Phase 10 not started** |
+| Last completed phase | 09 — Engagement features (2026-12-29) · [docs/specs/engagement.md](docs/specs/engagement.md) |
+| Next action | Implement [Phase 10](docs/phases/phase-10-marketing-content.md) using skill `implement-phase` |
 
 **MVP checkpoint reached:** the store can sell, fulfil, refund and take returns. Razorpay and Shiprocket are **disabled** (no credentials yet; Shiprocket is untested against the live API). Email provider is `console`. No GSTIN set, so orders carry no GST.
 
@@ -95,6 +95,7 @@ Without `.env`, run the UI with `SKIP_ENV_VALIDATION=1`. Next.js docs for the in
 | Change GST rates/HSN/slabs, seller GSTIN/state | `site.config.ts` → `tax` · specs §18.3 |
 | Enable Shiprocket | [docs/shiprocket.md](docs/shiprocket.md) · skill `deploy-go-live` |
 | Delivery options, couriers, tracking, shipments admin | [docs/specs/shipping.md](docs/specs/shipping.md) · `src/modules/shipping/` |
+| Wishlist, reviews, recently viewed, back-in-stock | [docs/specs/engagement.md](docs/specs/engagement.md) |
 | Add a size/color/product type | `site.config.ts` → `catalog` · specs §3 |
 | Database, storage, email, scripts how-tos | [docs/specs/data-and-adapters.md](docs/specs/data-and-adapters.md) |
 | Add a config key | `src/config/schema.ts` · skill `site-config` · specs §3 |
@@ -147,6 +148,7 @@ Without `.env`, run the UI with `SKIP_ENV_VALIDATION=1`. Next.js docs for the in
 
 | Date | Phase | Change |
 |------|-------|--------|
+| 2026-12-29 | 09 | Optional modules: wishlist, reviews (moderation, ratings, fit), recently viewed, back-in-stock emails; `features-off` test; migration `0008` |
 | 2026-12-29 | 08 | Shiprocket adapter (off), courier booking/pickup/labels, `/admin/shipments`, tracking webhook + sync cron, `docs/shiprocket.md`; migration `0007` |
 | 2026-12-29 | 07 | Admin orders, shipments, refunds + credit notes, invoices/packing slips, buyer order pages + guest lookup, returns & exchanges, status emails, admin customers; migration `0006` |
 | 2026-12-29 | 06 | Checkout: GST engine, pricing, COD + Razorpay (off), orders + FY invoices, webhook, expiry cron, order emails; migration `0005` |

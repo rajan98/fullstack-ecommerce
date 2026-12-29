@@ -6,6 +6,7 @@ import { getStorage } from '@/adapters/storage';
 import { config } from '@/config';
 import type { SendEmailInput } from '@/core/ports/email';
 import { AdminNewOrder } from '@/emails/AdminNewOrder';
+import { BackInStock, type BackInStockProps } from '@/emails/BackInStock';
 import { OrderConfirmation, type OrderEmailProps } from '@/emails/OrderConfirmation';
 import { OrderUpdate } from '@/emails/OrderUpdate';
 import { ResetPassword } from '@/emails/ResetPassword';
@@ -176,6 +177,14 @@ export async function notifyAdminsShipmentProblem(order: OrderWithItems, problem
       lines: [problem],
       button: { label: 'Open order', url: absoluteUrl(`/admin/orders/${order.id}`) },
     }),
+  });
+}
+
+export function sendBackInStock({ to, ...props }: BackInStockProps & { to: string }) {
+  return deliver('back in stock', {
+    to,
+    subject: `${props.productName} is back in stock at ${config.site.name}`,
+    react: createElement(BackInStock, props),
   });
 }
 

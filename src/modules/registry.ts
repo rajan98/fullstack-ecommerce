@@ -4,13 +4,17 @@ import type { FeatureFlag } from '@/config';
 import type { NavItem, Role } from '@/core/types';
 import { adminModule } from './admin/module';
 import { authModule } from './auth/module';
+import { backInStockModule } from './back-in-stock/module';
 import { cartModule } from './cart/module';
 import { catalogModule } from './catalog/module';
 import { checkoutModule } from './checkout/module';
 import { customersModule } from './customers/module';
 import { ordersModule } from './orders/module';
+import { recentlyViewedModule } from './recently-viewed/module';
 import { returnsModule } from './returns/module';
+import { reviewsModule } from './reviews/module';
 import { shippingModule } from './shipping/module';
+import { wishlistModule } from './wishlist/module';
 
 export type ModuleManifest = {
   id: string;
@@ -29,9 +33,13 @@ export const modules: ModuleManifest[] = [
   shippingModule,
   returnsModule,
   catalogModule,
+  reviewsModule,
   cartModule,
   checkoutModule,
   customersModule,
+  wishlistModule,
+  recentlyViewedModule,
+  backInStockModule,
   authModule,
 ];
 

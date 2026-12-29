@@ -2,7 +2,7 @@
 
 | Status | Depends on | Skills | Spec sections |
 |--------|------------|--------|---------------|
-| not-started | 07 | `implement-phase`, `add-feature-module`, `db-schema-change`, `admin-crud`, `shared-code` | §5, §7.2 (Engagement), §19 |
+| done | 07 | `implement-phase`, `add-feature-module`, `db-schema-change`, `admin-crud`, `shared-code` | §5, §7.2 (Engagement), §19 |
 
 ## Goal
 
@@ -46,12 +46,12 @@ Modify: `ProductCard`, PDP, Header, home, inventory page, catalog service (stock
 
 ## Acceptance criteria
 
-- [ ] Each feature works when enabled.
-- [ ] Setting each flag to `false` removes all its UI, nav, routes (404) and actions; build passes.
-- [ ] Only eligible users can review; one review per product per user; moderation updates product rating; fit summary shows.
-- [ ] Wishlist requires sign-in; move-to-cart respects stock (asks for size when needed).
-- [ ] Recently viewed persists across reloads, never shows current product.
-- [ ] Restocking a size emails each subscriber exactly once.
+- [x] Each feature works when enabled.
+- [x] Setting each flag to `false` removes all its UI, nav, routes (404) and actions; build passes.
+- [x] Only eligible users can review; one review per product per user; moderation updates product rating; fit summary shows.
+- [x] Wishlist requires sign-in; move-to-cart respects stock (asks for size when needed).
+- [x] Recently viewed persists across reloads, never shows current product.
+- [x] Restocking a size emails each subscriber exactly once.
 
 ## Tests
 
@@ -70,4 +70,9 @@ Read AGENTS.md, specs.md §5, §7.2 (Engagement), §19, and skill add-feature-mo
 
 ## Implementation notes
 
-_(implementer fills in)_
+- Built as four modules: `wishlist`, `reviews`, `recently-viewed`, `back-in-stock` (see `docs/specs/engagement.md`); migration `0008`.
+- Deviations (specs §17 D78–D81): back-in-stock emails any unnotified request of an in-stock variant (claimed first) instead of detecting 0 → >0; `getWishlistIds` replaces `isWishlisted(ids)`; the public action is `getRecentProductsAction`.
+- Restock hook is `catalog/restock.ts`, called after commit from stock adjustments, order cancellation and received returns (CSV import doesn't exist yet: call it there).
+- `runAfterResponse` (`lib/background.ts`) is now shared with shipping's auto-booking.
+- Verified in the browser and with every flag off (tests, build, runtime 404).
+- Follow-ups: rate limit "Notify me" and review submit (P12); recalculate ratings if account deletion is added.

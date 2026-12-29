@@ -4,9 +4,11 @@ import Link from 'next/link';
 import { Suspense } from 'react';
 import { Button } from '@/components/ui/button';
 import { config } from '@/config';
+import { isEnabled } from '@/config/features';
 import { AccountMenu } from '@/modules/auth/components/AccountMenu';
 import { HeaderCart } from '@/modules/cart/components/HeaderCart';
 import { HeaderSearch } from '@/modules/catalog/components/storefront/HeaderSearch';
+import { HeaderWishlist, WishlistLink } from '@/modules/wishlist/components/HeaderWishlist';
 import { Logo } from './Logo';
 import { MobileNav } from './MobileNav';
 import { ThemeToggle } from './ThemeToggle';
@@ -33,6 +35,11 @@ export function Header() {
         <div className="ml-auto flex items-center sm:gap-1">
           {config.theme.darkMode && <ThemeToggle />}
           <HeaderSearch />
+          {isEnabled('wishlist') && (
+            <Suspense fallback={<WishlistLink count={0} />}>
+              <HeaderWishlist />
+            </Suspense>
+          )}
           <Suspense
             fallback={
               <Button variant="ghost" size="icon" aria-label="Account" disabled>

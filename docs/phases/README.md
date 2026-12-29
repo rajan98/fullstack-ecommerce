@@ -16,7 +16,7 @@
 | 06 | [Checkout, GST, Razorpay + COD, order creation](phase-06-checkout-payments.md) | done | 05 | §6.2, §11, §12, §18 |
 | 07 | [Order management, GST invoices, returns & exchanges](phase-07-orders.md) | done | 06 | §12, §18.4 |
 | 08 | [Shipping integration: Shiprocket (ships disabled)](phase-08-shipping-shiprocket.md) | done | 07 | §6.4 |
-| 09 | [Optional features I: wishlist, reviews, recently viewed, back-in-stock](phase-09-engagement-features.md) | not-started | 07 | §5 |
+| 09 | [Optional features I: wishlist, reviews, recently viewed, back-in-stock](phase-09-engagement-features.md) | done | 07 | §5 |
 | 10 | [Optional features II: coupons, newsletter, banners, CMS](phase-10-marketing-content.md) | not-started | 07 | §5, §11 |
 | 11 | [Admin dashboard, reports, GST reports & audit](phase-11-dashboard-reports.md) | not-started | 07 | §8, §18.5 |
 | 12 | [Hardening: security, performance, a11y, e2e, duplicate-code audit](phase-12-hardening.md) | not-started | 08–11 | §15, §16, §19 |

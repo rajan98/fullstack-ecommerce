@@ -421,7 +421,8 @@ export const wishlistModule: ModuleManifest = {
 
 ### §5.3 Disabling rules
 - DB tables of optional modules **always exist** (migrations are linear and unconditional). Disabling hides UI, routes, nav and actions only.
-- Disabling a feature must never break a build or a page — verify by toggling each flag off in tests (`tests/features.test.ts` renders key pages with all flags off).
+- Disabling a feature must never break a build or a page — verify by toggling each flag off in tests (`tests/features-off.test.ts`).
+- Core code reaches an optional module only behind `isEnabled()` (e.g. `catalog/restock.ts` → back-in-stock).
 
 ---
 
@@ -603,8 +604,8 @@ On any new session (Better Auth `hooks.after`) the guest cart is moved into the 
 | Table | Columns |
 |-------|---------|
 | `wishlist_items` | id, user_id→user (cascade), product_id→products (cascade), created_at; unique(user_id, product_id) |
-| `reviews` | id, product_id→products (cascade), user_id→user, order_id null, rating smallint (1–5, check), title, body, fit enum(`runs_small`,`true_to_size`,`runs_large`) null, status enum(`pending`,`approved`,`rejected`), is_verified_purchase bool, timestamps; unique(product_id, user_id) |
-| `back_in_stock_requests` | id, variant_id→product_variants (cascade), email, user_id text null, notified_at null, created_at; unique(variant_id, email) |
+| `reviews` | id, product_id→products (cascade), user_id→user (cascade), order_id null (set null), rating smallint (1–5, check), title, body, fit enum(`runs_small`,`true_to_size`,`runs_large`) null, status enum(`pending`,`approved`,`rejected`), is_verified_purchase bool, timestamps; unique(product_id, user_id) |
+| `back_in_stock_requests` | id, variant_id→product_variants (cascade), email, user_id text null, notified_at null (set when emailed; asking again clears it), created_at; unique(variant_id, email) |
 
 **Marketing & content [P10]**
 
@@ -993,6 +994,10 @@ Test DB: the dev Supabase project from `.env` is disposable (`pnpm db:reset` wit
 | D75 | 2026-12-29 | Live quotes: preferred, cheapest, fastest; only the preferred gets the first method's `freeOver` | Keeps checkout short and the free-delivery promise |
 | D76 | 2026-12-29 | COD orders send the order total as Shiprocket `sub_total` | The courier collects exactly what the buyer owes |
 | D77 | 2026-12-29 | Labels aren't stored; fetched on demand | No file copies to keep in sync; Shiprocket hosts them |
+| D78 | 2026-12-29 | Back-in-stock emails go to every unnotified request of an in-stock variant (no 0→>0 detection) | Claiming rows makes it exactly-once and also covers missed restocks |
+| D79 | 2026-12-29 | Wishlist state is a promise from the shop layout, read by each heart | Product cards stay cached and shared |
+| D80 | 2026-12-29 | Recently viewed cards come from a public server action | Ids exist only in the browser |
+| D81 | 2026-12-29 | Reviewers are shown as "First L." | Don't expose full names |
 
 ---
 
@@ -1082,6 +1087,9 @@ Pure functions, no DB. `engine.ts` exports `isGstCharged(config)`, `resolveTaxCl
 | `modules/shipping/shipments.ts` 🔒 | `createShipmentForOrder`, `bookShipment`, `listShipments` | Shipping an order | 07, 08 |
 | `modules/shipping/status.ts` | `SHIPMENT_LABELS`, `SHIPMENT_TONES`, `nextStatus` | Courier statuses in UI and tracking | 08 |
 | `lib/cron.ts` 🔒 | `isCronRequest` | Guard `/api/cron/*` | 08 |
+| `lib/background.ts` 🔒 | `runAfterResponse` | Slow follow-ups after the response (courier calls, bulk emails) | 09 |
+| `modules/catalog/restock.ts` 🔒 | `announceRestock` | Call after any stock increase (back-in-stock emails) | 09 |
+| `modules/catalog/storefront.ts` 🔒 | `getProductCardsByIds` (+ listing reads) | Product cards for chosen ids | 09 |
 | `modules/orders/service.ts` 🔒 | `transition`, `getOrder`, `findOrderByNumber`, `nextOrderNumber` | Every order status change | 06, 07 |
 | `modules/orders/events.ts` 🔒 | `addOrderEvent`, `GUEST_ACTOR` | Order timeline | 07 |
 | `modules/orders/refunds.ts` 🔒 | `refundOrder`, `creditedLines` | Refunds + credit notes | 07 |
@@ -1121,7 +1129,8 @@ Pure functions, no DB. `engine.ts` exports `isGstCharged(config)`, `resolveTaxCl
 | `admin/` | `PageHeader`, `DataTable` (`toolbar` for extra inputs), `useSelection`, `FormSection`, `StatusBadge`, `ImageUploader`, `KpiCard`, `AdminSkeleton`, `DateRangeFields` | 03, 07 |
 | `../layout/SideNav.tsx` | `SideNav` (icon sidebar: admin and account) | 03 |
 | `Pagination.tsx` | `Pagination` (admin tables and storefront listings) | 04 |
-| `storefront/` | `ProductCard`, `ProductGrid`, `Price`, `ColorSwatches`, `SizeSelector`, `QuantityStepper`, `SizeGuideDialog`, `PincodeChecker`, `FilterSidebar`, `SortSelect`, `Breadcrumbs`, `EmptyState`, `skeletons`, `JsonLd`; `Rating` (P09) | 04, 05 |
+| `CountBadge.tsx` | `CountBadge` (count on header icons) | 09 |
+| `storefront/` | `ProductCard`, `ProductGrid` (`footer` slot), `Price`, `ColorSwatches`, `SizeSelector` (`selectSoldOut`), `QuantityStepper`, `SizeGuideDialog`, `PincodeChecker`, `FilterSidebar`, `SortSelect`, `Breadcrumbs`, `EmptyState`, `skeletons`, `JsonLd`, `Rating` | 04, 05, 09 |
 | `documents/` | `InvoiceDocument`, `CreditNoteDocument`, `PackingSlip`, `DocumentSheet`, `TaxLinesTable`, `PrintButton` (A4; hide page chrome with `print:hidden`) | 07 |
 
 **Email building blocks — `src/emails/components/`:** `EmailLayout`, `EmailButton` (P01), `OrderItemsTable`, `AddressBlock` (P06).
