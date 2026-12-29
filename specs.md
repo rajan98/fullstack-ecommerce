@@ -575,8 +575,10 @@ export interface ShippingProvider {
 
 | Table | Columns |
 |-------|---------|
-| `carts` | id, user_id→user null (unique where not null), timestamps |
-| `cart_items` | id, cart_id→carts (cascade), variant_id→product_variants (cascade), quantity int, created_at; unique(cart_id, variant_id) |
+| `carts` | id, user_id→user null (unique where not null), timestamps. Guest carts are addressed by the httpOnly `cart_id` cookie (30 days) |
+| `cart_items` | id, cart_id→carts (cascade), variant_id→product_variants (cascade), quantity int (>0), seen_price int (price the shopper last saw), created_at; unique(cart_id, variant_id) |
+
+On any new session (Better Auth `hooks.after`) the guest cart is moved into the user's: same variants are summed, capped by stock.
 
 **Orders & payments [P06, P07]**
 
@@ -960,6 +962,10 @@ Test DB: the dev Supabase project from `.env` is disposable (`pnpm db:reset` wit
 | D50 | 2026-12-29 | `inlineCss` and system-font ₹ | Removes a render-blocking request and an 85 KB font file |
 | D51 | 2026-12-29 | `shipping.methods[].etaDays`; shipping port has serviceability + rates until P07 | Delivery estimate without parsing labels; no dead adapter methods |
 | D52 | 2026-12-29 | Gender filter includes unisex; "Best sellers" hidden until sales exist | Expected shopping behaviour; avoids a duplicate row |
+| D53 | 2026-12-29 | Guest cart merged in Better Auth `hooks.after` (not lazily) | Covers password, Google and verification sign-ins without writing during page renders |
+| D54 | 2026-12-29 | `cart_items.seen_price` | "Price changed" warnings without price snapshots elsewhere |
+| D55 | 2026-12-29 | Cart actions call `refresh()`; UI uses `useOptimistic` over the server cart | One source of truth, automatic rollback |
+| D56 | 2026-12-29 | Checkout button disabled until P06; `QuantityStepper` shared (PDP + cart) | No dead link; rule of two |
 
 ---
 
@@ -1054,6 +1060,7 @@ Pure functions, no DB. `engine.ts` exports `resolveTaxClass(product, config)`, `
 | `modules/returns/state.ts` | `canTransition` | Return status | 07 |
 | `modules/catalog/variants.ts` | `generateVariants`, `resolveVariant`, `availableSizesForColor`, `isAvailable`, `variantTitle`, `buildSku` | Admin matrix, PDP picker, cart | 03, 04 |
 | `modules/catalog/category-tree.ts` | `flattenTree`, `descendantIds`, `createsCycle` | Category menus and trees | 03 |
+| `modules/cart/view.ts`, `limits.ts` | `summarize`, `applyChange`, `maxQuantity`, `CartView` | Cart totals and quantity caps | 05 |
 
 **Hooks — `src/hooks/`**
 
@@ -1074,7 +1081,7 @@ Pure functions, no DB. `engine.ts` exports `resolveTaxClass(product, config)`, `
 | `admin/` | `PageHeader`, `DataTable`, `useSelection`, `FormSection`, `StatusBadge`, `ImageUploader`, `KpiCard`, `AdminSkeleton`, `DateRangePicker` (P11) | 03, 11 |
 | `../layout/SideNav.tsx` | `SideNav` (icon sidebar: admin and account) | 03 |
 | `Pagination.tsx` | `Pagination` (admin tables and storefront listings) | 04 |
-| `storefront/` | `ProductCard`, `ProductGrid`, `Price`, `ColorSwatches`, `SizeSelector`, `SizeGuideDialog`, `PincodeChecker`, `FilterSidebar`, `SortSelect`, `Breadcrumbs`, `EmptyState`, `skeletons`, `JsonLd`; `Rating` (P09) | 04 |
+| `storefront/` | `ProductCard`, `ProductGrid`, `Price`, `ColorSwatches`, `SizeSelector`, `QuantityStepper`, `SizeGuideDialog`, `PincodeChecker`, `FilterSidebar`, `SortSelect`, `Breadcrumbs`, `EmptyState`, `skeletons`, `JsonLd`; `Rating` (P09) | 04, 05 |
 | `documents/` | `InvoiceDocument`, `CreditNoteDocument`, `PackingSlip` | 07 |
 
 **Email building blocks — `src/emails/components/`:** `EmailLayout`, `EmailButton` (P01), `OrderItemsTable`, `AddressBlock` (P06).

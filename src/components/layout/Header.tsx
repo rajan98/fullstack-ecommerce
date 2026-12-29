@@ -5,6 +5,7 @@ import { Suspense } from 'react';
 import { Button } from '@/components/ui/button';
 import { config } from '@/config';
 import { AccountMenu } from '@/modules/auth/components/AccountMenu';
+import { HeaderCart } from '@/modules/cart/components/HeaderCart';
 import { HeaderSearch } from '@/modules/catalog/components/storefront/HeaderSearch';
 import { Logo } from './Logo';
 import { MobileNav } from './MobileNav';
@@ -41,10 +42,15 @@ export function Header() {
           >
             <AccountMenu />
           </Suspense>
-          {/* The cart arrives in P05. */}
-          <Button variant="ghost" size="icon" aria-label="Cart">
-            <ShoppingBag />
-          </Button>
+          <Suspense
+            fallback={
+              <Button variant="ghost" size="icon" aria-label="Cart" disabled>
+                <ShoppingBag />
+              </Button>
+            }
+          >
+            <HeaderCart />
+          </Suspense>
         </div>
       </div>
     </header>

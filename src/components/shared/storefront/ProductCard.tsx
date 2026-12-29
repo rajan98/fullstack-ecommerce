@@ -1,7 +1,9 @@
-/** Product tile: image (second image on hover), brand, name, price and color dots. */
+/** Product tile: image (second image on hover), brand, name, price, color dots and quick add. */
+import { ShoppingBag } from 'lucide-react';
 import Image from 'next/image';
 import Link from 'next/link';
 import type { ProductCardData } from '@/core/types';
+import { AddToCartButton } from '@/modules/cart/components/AddToCartButton';
 import { ColorSwatches } from './ColorSwatches';
 import { Price } from './Price';
 
@@ -9,7 +11,18 @@ const SIZES = '(min-width: 1024px) 25vw, (min-width: 768px) 33vw, 50vw';
 const MAX_SWATCHES = 5;
 
 export function ProductCard({ product, eager }: { product: ProductCardData; eager?: boolean }) {
-  const { slug, name, brand, image, hoverImageUrl, price, mrp, colors, inStock } = product;
+  const {
+    slug,
+    name,
+    brand,
+    image,
+    hoverImageUrl,
+    price,
+    mrp,
+    colors,
+    inStock,
+    quickAddVariantId,
+  } = product;
   const extraColors = colors.length - MAX_SWATCHES;
 
   return (
@@ -39,6 +52,19 @@ export function ProductCard({ product, eager }: { product: ProductCardData; eage
           <span className="absolute top-2 left-2 rounded bg-background px-2 py-0.5 text-xs font-medium">
             Sold out
           </span>
+        )}
+        {inStock && quickAddVariantId && (
+          <AddToCartButton
+            variantId={quickAddVariantId}
+            variant="secondary"
+            size="icon"
+            aria-label={`Add ${name} to cart`}
+            // z-10 keeps the button above the link that covers the card; while adding, it must
+            // still take clicks or a double tap would open the product page.
+            className="absolute right-2 bottom-2 z-10 disabled:pointer-events-auto"
+          >
+            <ShoppingBag />
+          </AddToCartButton>
         )}
       </div>
       {brand && <p className="text-xs text-muted-foreground uppercase">{brand}</p>}

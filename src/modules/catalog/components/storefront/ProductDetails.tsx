@@ -4,16 +4,16 @@
  * The buying area of a product page: gallery, price, color and size pickers, quantity and add to
  * cart. The color is kept in the URL (?color=). Server-rendered details are passed as children.
  */
-import { Minus, Plus, ShoppingBag } from 'lucide-react';
+import { ShoppingBag } from 'lucide-react';
 import { useState, type ReactNode } from 'react';
-import { toast } from 'sonner';
 import { ColorSwatches } from '@/components/shared/storefront/ColorSwatches';
 import { PincodeChecker } from '@/components/shared/storefront/PincodeChecker';
 import { Price } from '@/components/shared/storefront/Price';
+import { QuantityStepper } from '@/components/shared/storefront/QuantityStepper';
 import { SizeGuideDialog } from '@/components/shared/storefront/SizeGuideDialog';
 import { SizeSelector } from '@/components/shared/storefront/SizeSelector';
-import { Button } from '@/components/ui/button';
 import { config } from '@/config';
+import { AddToCartButton } from '@/modules/cart/components/AddToCartButton';
 import type { StorefrontProduct } from '../../storefront';
 import { COLOR, isAvailable, resolveVariant, SIZE } from '../../variants';
 import { Gallery } from './Gallery';
@@ -69,14 +69,6 @@ export function ProductDetails({ product, initialColor, header, children }: Prop
     window.history.replaceState(null, '', `?color=${encodeURIComponent(next)}`);
   }
 
-  function addToCart() {
-    if (!ready) {
-      setSizeMissing(true);
-      return;
-    }
-    toast.info('The cart is coming soon.');
-  }
-
   return (
     <div className="grid gap-8 md:grid-cols-2">
       {/* Remount on color change so the gallery starts at the first photo. */}
@@ -130,30 +122,17 @@ export function ProductDetails({ product, initialColor, header, children }: Prop
         )}
 
         <div className="flex gap-3">
-          <div className="flex items-center rounded-lg border" role="group" aria-label="Quantity">
-            <Button
-              variant="ghost"
-              size="icon"
-              aria-label="Decrease quantity"
-              disabled={quantity <= 1}
-              onClick={() => setQuantity(quantity - 1)}
-            >
-              <Minus />
-            </Button>
-            <output className="w-8 text-center">{quantity}</output>
-            <Button
-              variant="ghost"
-              size="icon"
-              aria-label="Increase quantity"
-              disabled={quantity >= maxQuantity}
-              onClick={() => setQuantity(quantity + 1)}
-            >
-              <Plus />
-            </Button>
-          </div>
-          <Button size="lg" className="flex-1" disabled={soldOut} onClick={addToCart}>
+          <QuantityStepper value={quantity} max={maxQuantity} onChange={setQuantity} />
+          <AddToCartButton
+            size="lg"
+            className="flex-1"
+            variantId={variant?.id}
+            quantity={quantity}
+            disabled={soldOut}
+            onMissingVariant={() => setSizeMissing(true)}
+          >
             <ShoppingBag /> {soldOut ? 'Sold out' : 'Add to cart'}
-          </Button>
+          </AddToCartButton>
         </div>
 
         {config.shipping.pincodeCheck && <PincodeChecker />}

@@ -11,6 +11,7 @@
 | [auth-and-accounts.md](auth-and-accounts.md) | Sign-in flows, roles, `defineAction`, account area, form kit | Phase 02 |
 | [admin-and-catalog.md](admin-and-catalog.md) | Admin shell, DataTable, uploader, products/variants, categories, size charts, inventory | Phase 03 |
 | [storefront.md](storefront.md) | Public pages, filters, search, caching, product page, shipping check, SEO | Phase 04 |
+| [cart.md](cart.md) | Carts, guest cookie, sign-in merge, drawer and cart page | Phase 05 |
 
 ## Writing a spec
 

@@ -27,6 +27,8 @@ export type NavItem = { label: string; href: string; icon?: string; roles?: Role
     inStock: boolean;
     ratingAvg: number;
     ratingCount: number;
+    /** Set when there is nothing to choose, so a card can add it to the cart. */
+    quickAddVariantId: string | null;
   };
 
 /** Answer of /api/shipping/serviceability. */

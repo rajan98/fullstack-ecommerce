@@ -2,6 +2,7 @@
 import 'server-only';
 import { betterAuth } from 'better-auth';
 import { drizzleAdapter } from 'better-auth/adapters/drizzle';
+import { createAuthMiddleware } from 'better-auth/api';
 import { nextCookies } from 'better-auth/next-js';
 import { admin } from 'better-auth/plugins';
 import { after } from 'next/server';
@@ -11,7 +12,10 @@ import { db } from '@/db/client';
 import * as schema from '@/db/schema/auth';
 import { accessControl, authRoles } from '@/modules/auth/roles';
 import { PASSWORD_MIN_LENGTH } from '@/modules/auth/schemas';
+import { CART_COOKIE, parseCartId } from '@/modules/cart/cookie';
+import { mergeCarts } from '@/modules/cart/service';
 import { sendPasswordResetEmail, sendVerificationEmail } from '@/modules/notifications/send';
+import { logger } from './logger';
 
 const { methods, requireEmailVerification } = config.auth;
 
@@ -66,6 +70,22 @@ export const auth = betterAuth({
         }
       },
     },
+  },
+  hooks: {
+    // Any new session (password, Google, email verification) adopts the guest cart.
+    after: createAuthMiddleware(async (ctx) => {
+      const created = ctx.context.newSession;
+      const guestId = parseCartId(ctx.getCookie(CART_COOKIE));
+      if (!created || !guestId) return;
+      // Impersonating support staff keep their own browser's cart.
+      if ((created.session as { impersonatedBy?: string | null }).impersonatedBy) return;
+      try {
+        await mergeCarts(guestId, created.user.id);
+        ctx.setCookie(CART_COOKIE, '', { path: '/', maxAge: 0 });
+      } catch (error) {
+        logger.error('Could not merge the guest cart', { error });
+      }
+    }),
   },
   plugins: [
     admin({

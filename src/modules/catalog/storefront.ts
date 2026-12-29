@@ -181,6 +181,9 @@ async function findCards(
       mrp: cheapest.mrp,
       ratingAvg: products.ratingAvg,
       ratingCount: products.ratingCount,
+      quickAddVariantId: sql<string | null>`(
+        select case when count(*) = 1 then min(${productVariants.id}::text) end
+        from ${productVariants} where ${productVariants.productId} = ${products.id})`,
       inStock: sql<boolean>`exists (select 1 from ${productVariants} where ${and(
         eq(productVariants.productId, products.id),
         variantInStock(),

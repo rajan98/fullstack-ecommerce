@@ -2,7 +2,7 @@
 
 | Status | Depends on | Skills | Spec sections |
 |--------|------------|--------|---------------|
-| not-started | 04 | `implement-phase`, `db-schema-change` | §7.2 (Cart), §9, §11 |
+| done | 04 | `implement-phase`, `db-schema-change` | §7.2 (Cart), §9, §11 |
 
 ## Goal
 
@@ -50,12 +50,12 @@ Modify: PDP, `ProductCard`, `Header`, `src/lib/auth.ts` (merge hook).
 
 ## Acceptance criteria
 
-- [ ] Guest can add/update/remove items; cart persists across reloads (cookie).
-- [ ] Signing in merges guest cart into user cart without duplicates; quantities capped by stock.
-- [ ] Cannot add archived product or exceed stock (unless backorder); clear error toasts.
-- [ ] Price change in admin reflects in cart with a warning.
-- [ ] Cart badge count is correct after every action; drawer works on mobile.
-- [ ] Cannot modify another cart's line by id (ownership enforced).
+- [x] Guest can add/update/remove items; cart persists across reloads (cookie).
+- [x] Signing in merges guest cart into user cart without duplicates; quantities capped by stock.
+- [x] Cannot add archived product or exceed stock (unless backorder); clear error toasts.
+- [x] Price change in admin reflects in cart with a warning.
+- [x] Cart badge count is correct after every action; drawer works on mobile.
+- [x] Cannot modify another cart's line by id (ownership enforced).
 
 ## Tests
 
@@ -74,4 +74,12 @@ Read AGENTS.md, specs.md §7.2 (Cart), §9, §11.1. Use skill db-schema-change f
 
 ## Implementation notes
 
-_(implementer fills in)_
+How-to and rules: [docs/specs/cart.md](../specs/cart.md).
+
+- Merge runs in Better Auth `hooks.after` (D53). New column `cart_items.seen_price` (D54), migration `0004`.
+- Added `changeCartItemSizeAction` for the size picker; `CartDrawer` lives inside `CartButton`.
+- `QuantityStepper` is shared (`components/shared/storefront`) instead of the cart module.
+- Card quick add shows only for products with a single variant (`ProductCardData.quickAddVariantId`).
+- Checkout button is disabled until P06, which must call `validateForCheckout` and `clearCart`.
+- Network failures of cart actions are caught (`safely`); admin row actions from P03 don't catch them yet (P12 error handling).
+- **TODO (P12):** delete guest carts with `updated_at` older than 30 days in `/api/cron/cleanup`.
