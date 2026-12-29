@@ -2,7 +2,7 @@
 
 | Status | Depends on | Skills | Spec sections |
 |--------|------------|--------|---------------|
-| not-started | 07 | `implement-phase`, `add-feature-module`, `db-schema-change`, `admin-crud`, `shared-code` | §5, §7.2 (Marketing & content), §11, §18.3, §19 |
+| done | 07 | `implement-phase`, `add-feature-module`, `db-schema-change`, `admin-crud`, `shared-code` | §5, §7.2 (Marketing & content), §11, §18.3, §19 |
 
 ## Goal
 
@@ -46,12 +46,12 @@ Modify: `checkout/service.ts`, checkout summary UI, `Footer`, home page, `sitema
 
 ## Acceptance criteria
 
-- [ ] Coupon rules enforced (each reason has a clear message); totals and GST correct after discount allocation; usage limit safe under concurrency; cancelled order releases usage.
-- [ ] Newsletter double opt-in + unsubscribe work; CSV export admin-only.
-- [ ] Banners schedule correctly; home falls back to config hero.
-- [ ] CMS pages render sanitized markdown, appear in footer and sitemap.
-- [ ] Contact form sends email; honeypot blocks bots.
-- [ ] Each flag off → its UI/routes/actions/nav vanish; checkout still works without coupons (flags-off test extended).
+- [x] Coupon rules enforced (each reason has a clear message); totals and GST correct after discount allocation; usage limit safe under concurrency; cancelled order releases usage.
+- [x] Newsletter double opt-in + unsubscribe work; CSV export admin-only.
+- [x] Banners schedule correctly; home falls back to config hero.
+- [x] CMS pages render sanitized markdown, appear in footer and sitemap.
+- [x] Contact form sends email; honeypot blocks bots.
+- [x] Each flag off → its UI/routes/actions/nav vanish; checkout still works without coupons (flags-off test extended).
 
 ## Tests
 
@@ -70,4 +70,9 @@ Read AGENTS.md, specs.md §5, §7.2 (Marketing & content), §11, §18.3, §19, a
 
 ## Implementation notes
 
-_(implementer fills in)_
+- `validateCoupon(code, lines, buyer)`; `getQuote` (preview) and `placeOrder` re-validate. A guest's per-customer limit is only known once they enter an email (i.e. on placing).
+- Usage is counted by `redeemCoupon`'s conditional update in the order TX; releases happen for cancellations only (incl. expired orders), not returns.
+- New shared code: `lib/schedule.ts`, `lib/csv.ts`, `lib/uploads.ts`, `forms/MarkdownField`, `forms/Honeypot`, `slugSchema`/`honeypotSchema` in `lib/validation.ts`.
+- CMS templates live in `scripts/lib/seed-pages.ts` (inserted by `pnpm db:seed`); they need the owner's (legal) review.
+- Migration `0009_marketing_content`. Details: [docs/specs/marketing.md](../specs/marketing.md).
+- Follow-ups for P12: rate limit the contact, newsletter and apply-coupon actions.

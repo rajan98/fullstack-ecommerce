@@ -21,7 +21,7 @@ type Props = {
   value: UploaderImage[];
   onChange: (images: UploaderImage[]) => void;
   upload: (data: FormData) => Promise<ActionResult<{ key: string; url: string }>>;
-  folder: 'products' | 'categories' | 'size-charts';
+  folder: 'products' | 'categories' | 'size-charts' | 'banners';
   /** Preview URLs of already saved images, by key. */
   urls: Record<string, string>;
   max?: number;

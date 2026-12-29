@@ -8,6 +8,7 @@ import { FormSection } from '@/components/shared/admin/FormSection';
 import { ImageUploader } from '@/components/shared/admin/ImageUploader';
 import { FormInput, FormTextarea } from '@/components/shared/forms/FormInput';
 import { FormCheckbox, FormSelect } from '@/components/shared/forms/FormSelect';
+import { MarkdownField } from '@/components/shared/forms/MarkdownField';
 import { SubmitButton } from '@/components/shared/forms/SubmitButton';
 import { config } from '@/config';
 import { useActionForm } from '@/hooks/useActionForm';
@@ -16,7 +17,6 @@ import { humanize } from '@/lib/utils';
 import { createProductAction, updateProductAction, uploadImageAction } from '../../actions';
 import { productInputSchema, type ProductFormValues } from '../../schemas';
 import { COLOR, generateVariants, SIZE, type VariantDraft } from '../../variants';
-import { DescriptionField } from './DescriptionField';
 import { OptionValuesEditor } from './OptionValuesEditor';
 import { VariantEditor } from './VariantEditor';
 
@@ -173,7 +173,7 @@ export function ProductForm({
           label="Short description"
           rows={2}
         />
-        <DescriptionField control={control} />
+        <MarkdownField control={control} name="description" label="Description" />
       </FormSection>
 
       {type && type.attributes.length > 0 && (

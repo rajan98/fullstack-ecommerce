@@ -1,4 +1,4 @@
-/** Home page: hero from config, shop by audience and category, featured and new products. */
+/** Home page: banners or the hero from config, shop by audience and category, featured and new. */
 import Image from 'next/image';
 import Link from 'next/link';
 import { connection } from 'next/server';
@@ -10,40 +10,51 @@ import { config } from '@/config';
 import { isEnabled } from '@/config/features';
 import type { ProductCardData } from '@/core/types';
 import { humanize } from '@/lib/utils';
+import { HomeHero } from '@/modules/banners/components/storefront/HomeHero';
 import type { MenuCategory } from '@/modules/catalog/storefront';
 import { getCategoryMenu, getHomeRows } from '@/modules/catalog/storefront-cache';
 import { RecentlyViewed } from '@/modules/recently-viewed/components/RecentlyViewed';
 
 export default function HomePage() {
-  const primaryCategory = config.navigation.header[0];
-
   return (
     <>
-      <section className="flex flex-col items-center gap-6 py-16 text-center md:py-24">
-        <p className="text-sm font-semibold tracking-widest text-brand-accent uppercase">
-          {config.site.name}
-        </p>
-        <h1 className="max-w-3xl text-4xl font-bold tracking-tight text-balance md:text-6xl">
-          {config.site.tagline}
-        </h1>
-        <p className="max-w-xl text-lg text-muted-foreground">{config.site.description}</p>
-        <div className="flex flex-wrap justify-center gap-3">
-          <Button asChild size="lg">
-            <Link href="/products">Shop all products</Link>
-          </Button>
-          {primaryCategory && (
-            <Button asChild size="lg" variant="outline">
-              <Link href={primaryCategory.href}>Shop {primaryCategory.label}</Link>
-            </Button>
-          )}
-        </div>
-      </section>
-      {/* P10: banner carousel behind <FeatureGate flag="banners">. */}
+      {isEnabled('banners') ? (
+        <Suspense fallback={<ConfigHero />}>
+          <HomeHero fallback={<ConfigHero />} />
+        </Suspense>
+      ) : (
+        <ConfigHero />
+      )}
       <Suspense fallback={<ProductGridSkeleton count={4} />}>
         <HomeCatalog />
       </Suspense>
       {isEnabled('recentlyViewed') && <RecentlyViewed />}
     </>
+  );
+}
+
+function ConfigHero() {
+  const primaryCategory = config.navigation.header[0];
+  return (
+    <section className="flex flex-col items-center gap-6 py-16 text-center md:py-24">
+      <p className="text-sm font-semibold tracking-widest text-brand-accent uppercase">
+        {config.site.name}
+      </p>
+      <h1 className="max-w-3xl text-4xl font-bold tracking-tight text-balance md:text-6xl">
+        {config.site.tagline}
+      </h1>
+      <p className="max-w-xl text-lg text-muted-foreground">{config.site.description}</p>
+      <div className="flex flex-wrap justify-center gap-3">
+        <Button asChild size="lg">
+          <Link href="/products">Shop all products</Link>
+        </Button>
+        {primaryCategory && (
+          <Button asChild size="lg" variant="outline">
+            <Link href={primaryCategory.href}>Shop {primaryCategory.label}</Link>
+          </Button>
+        )}
+      </div>
+    </section>
   );
 }
 

@@ -74,7 +74,11 @@ export async function createTestStore() {
   /** Place an order from a new cart; COD orders come back confirmed. */
   async function place(
     lines: [variantId: string, quantity: number][],
-    { method = 'cod' as PaymentMethodId, userId = null as string | null } = {},
+    {
+      method = 'cod' as PaymentMethodId,
+      userId = null as string | null,
+      couponCode = undefined as string | undefined,
+    } = {},
   ) {
     const cartId = await cart.ensureCart({ userId: null, guestId: null });
     cartIds.push(cartId);
@@ -88,11 +92,11 @@ export async function createTestStore() {
       postalCode: '560001',
       country: 'IN',
     };
-    const quote = await checkout.getQuote(cartId, {
-      stateCode: '29',
-      pincode: '560001',
-      paymentMethod: method,
-    });
+    const quote = await checkout.getQuote(
+      cartId,
+      { stateCode: '29', pincode: '560001', paymentMethod: method },
+      { userId, couponCode },
+    );
     const placed = await checkout.placeOrder(
       schemas.checkoutSchema.parse({
         attemptId: randomUUID(),
@@ -106,7 +110,7 @@ export async function createTestStore() {
         saveAddress: false,
         expectedTotal: quote.totals.total,
       }),
-      { userId, cartId },
+      { userId, cartId, couponCode },
     );
     return orders.getOrder(placed.id);
   }

@@ -27,16 +27,28 @@ import { withoutKeys } from '@/lib/utils';
 import { getCartView, validateForCheckout } from '@/modules/cart/service';
 import type { CartView } from '@/modules/cart/view';
 import { reserveStock } from '@/modules/catalog/stock';
+import { CouponError } from '@/modules/coupons/rules';
+import { redeemCoupon, validateCoupon, type ValidCoupon } from '@/modules/coupons/service';
 import { createAddress } from '@/modules/customers/service';
 import { addOrderEvent, GUEST_ACTOR } from '@/modules/orders/events';
 import { recordProviderRefund, refundOrder } from '@/modules/orders/refunds';
 import * as ordersService from '@/modules/orders/service';
 import { getAvailableShippingMethods, parcelFor } from '@/modules/shipping/service';
 import { isGstCharged } from '@/modules/tax/engine';
-import { calculateTotals, shippingCharge, type PricingLine, type Totals } from './pricing';
+import {
+  calculateTotals,
+  shippingCharge,
+  type PricingLine,
+  type ShippingCharge,
+  type Totals,
+} from './pricing';
 import type { CheckoutData, QuoteSelection } from './schemas';
 
-export type CheckoutActor = { userId: string | null; cartId: string | null };
+export type CheckoutActor = {
+  userId: string | null;
+  cartId: string | null;
+  couponCode?: string;
+};
 
 type OrderLine = PricingLine & {
   productId: string;
@@ -72,7 +84,31 @@ export type CheckoutQuote = {
   paymentMethod: PaymentMethodId | null;
   totals: Omit<Totals, 'lines' | 'shippingTax' | 'codFeeTax'>;
   pricesIncludeTax: boolean;
+  /** The applied code, or why it can't be used. */
+  coupon: { code: string; saved: number; error: string | null } | null;
 };
+
+/** The buyer's coupon, checked against the lines; null when none applies. */
+async function findCoupon(
+  code: string | undefined,
+  lines: OrderLine[],
+  buyer: { userId: string | null; email?: string },
+): Promise<{ coupon: ValidCoupon | null; error: string | null }> {
+  if (!code || !isEnabled('coupons')) return { coupon: null, error: null };
+  try {
+    return { coupon: await validateCoupon(code, lines, buyer), error: null };
+  } catch (error) {
+    if (error instanceof CouponError) return { coupon: null, error: error.message };
+    throw error;
+  }
+}
+
+/** Money the coupon saves, including waived shipping. */
+const couponSaving = (coupon: ValidCoupon, totals: Totals, method: ShippingCharge | undefined) =>
+  totals.discountTotal +
+  (coupon.discount.type === 'free_shipping' && method
+    ? shippingCharge(method, totals.subtotal)
+    : 0);
 
 /** Product details needed for pricing and the order snapshot, for the buyable lines. */
 async function loadLines(view: CartView): Promise<OrderLine[]> {
@@ -129,17 +165,20 @@ function codDisabledReason(total: number, codAvailable: boolean | null): string 
 export async function getQuote(
   cartId: string | null,
   selection: QuoteSelection = {},
+  buyer: { userId: string | null; couponCode?: string } = { userId: null },
 ): Promise<CheckoutQuote> {
   const view = await getCartView(cartId);
   const lines = await loadLines(view);
   const shipping = await shippingFor(lines, selection.pincode, view.subtotal);
   const method =
     shipping.options.find((o) => o.id === selection.shippingMethodId) ?? shipping.options[0];
+  const { coupon, error: couponError } = await findCoupon(buyer.couponCode, lines, buyer);
 
   const price = (paymentMethod: PaymentMethodId) =>
     calculateTotals({
       lines,
       shipping: method ?? { amount: 0 },
+      discount: coupon?.discount,
       paymentMethod,
       placeOfSupply: selection.stateCode,
       config,
@@ -154,11 +193,8 @@ export async function getQuote(
   const usable = paymentMethods.filter((m) => !m.disabledReason);
   const paymentMethod =
     (usable.find((m) => m.id === selection.paymentMethod) ?? usable[0])?.id ?? null;
-  const totals = withoutKeys(price(paymentMethod ?? 'razorpay'), [
-    'lines',
-    'shippingTax',
-    'codFeeTax',
-  ]);
+  const priced = price(paymentMethod ?? 'razorpay');
+  const totals = withoutKeys(priced, ['lines', 'shippingTax', 'codFeeTax']);
 
   return {
     lines: view.lines.map((line) => ({
@@ -174,7 +210,10 @@ export async function getQuote(
     shippingOptions: shipping.options.map((o) => ({
       id: o.id,
       label: o.label,
-      price: shippingCharge(o, totals.subtotal - totals.discountTotal),
+      price:
+        coupon?.discount.type === 'free_shipping'
+          ? 0
+          : shippingCharge(o, totals.subtotal - totals.discountTotal),
       etaDays: o.etaDays ?? null,
     })),
     shippingMethodId: method?.id ?? null,
@@ -183,11 +222,16 @@ export async function getQuote(
     paymentMethod,
     totals,
     pricesIncludeTax: config.tax.pricesIncludeTax,
+    coupon: coupon
+      ? { code: coupon.code, saved: couponSaving(coupon, priced, method), error: null }
+      : couponError
+        ? { code: buyer.couponCode!, saved: 0, error: couponError }
+        : null,
   };
 }
 
 /** Server-side checks and totals for an order about to be placed. */
-async function priceOrder(data: CheckoutData, view: CartView) {
+async function priceOrder(data: CheckoutData, view: CartView, actor: CheckoutActor) {
   const lines = await loadLines(view);
   const { stateCode, postalCode } = data.shippingAddress;
   const shipping = await shippingFor(lines, postalCode, view.subtotal);
@@ -201,10 +245,15 @@ async function priceOrder(data: CheckoutData, view: CartView) {
   if (!getEnabledPayments().some((p) => p.id === data.paymentMethod)) {
     throw new ValidationError('This payment method is not available');
   }
+  const { coupon, error: couponError } = await findCoupon(actor.couponCode, lines, {
+    userId: actor.userId,
+    email: data.email,
+  });
 
   const totals = calculateTotals({
     lines,
     shipping: method,
+    discount: coupon?.discount,
     paymentMethod: data.paymentMethod,
     placeOfSupply: stateCode,
     config,
@@ -214,15 +263,19 @@ async function priceOrder(data: CheckoutData, view: CartView) {
     if (reason) throw new ValidationError(`Cash on Delivery: ${reason}`);
   }
   if (totals.total !== data.expectedTotal) {
+    if (couponError) throw new ValidationError(couponError);
     throw new ConflictError('Prices or charges changed. Please check the new total.');
   }
-  return { totals, method };
+  // A code that saves nothing (e.g. shipping is already free) isn't used up.
+  const saved = coupon ? couponSaving(coupon, totals, method) : 0;
+  const redemption = coupon && saved > 0 ? { id: coupon.id, code: coupon.code, saved } : null;
+  return { totals, method, coupon: redemption };
 }
 
 async function insertOrder(
   data: CheckoutData,
   actor: { userId: string | null; cartId: string },
-  { totals, method }: Awaited<ReturnType<typeof priceOrder>>,
+  { totals, method, coupon }: Awaited<ReturnType<typeof priceOrder>>,
 ) {
   const { pendingOrderTtlMinutes } = config.commerce;
   const { shippingAddress, billingAddress } = data;
@@ -248,6 +301,7 @@ async function insertOrder(
         sgstTotal: totals.sgstTotal,
         igstTotal: totals.igstTotal,
         total: totals.total,
+        couponCode: coupon?.code,
         pricesIncludeTax: config.tax.pricesIncludeTax,
         chargeTaxes: { shipping: totals.shippingTax, codFee: totals.codFeeTax },
         shippingAddress,
@@ -301,6 +355,14 @@ async function insertOrder(
       })),
       orderId,
     );
+    if (coupon) {
+      await redeemCoupon(tx, coupon.id, {
+        orderId,
+        userId: actor.userId,
+        email: data.email,
+        amount: coupon.saved,
+      });
+    }
     await tx.insert(payments).values({
       orderId,
       provider: data.paymentMethod,
@@ -381,7 +443,7 @@ export async function placeOrder(data: CheckoutData, actor: CheckoutActor) {
   if (pending) await cancelPendingOrder(pending.id, { message: 'Replaced by a new attempt' });
 
   const view = await validateForCheckout(cartId);
-  const priced = await priceOrder(data, view);
+  const priced = await priceOrder(data, view, actor);
   let order: Awaited<ReturnType<typeof insertOrder>>;
   try {
     order = await insertOrder(data, { userId: actor.userId, cartId }, priced);

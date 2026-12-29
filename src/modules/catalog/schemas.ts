@@ -1,18 +1,13 @@
 /** Zod schemas for catalog forms and actions. */
 import { z } from 'zod';
 import { config } from '@/config';
-import { uuidSchema } from '@/lib/validation';
+import { slugSchema, uuidSchema } from '@/lib/validation';
 import { COLOR, SIZE, variantKey } from './variants';
 
 const text = (max: number) => z.string().trim().max(max, `Use at most ${max} characters`);
 const required = (message: string, max: number) => text(max).min(1, message);
 const optionalId = z.union([z.literal(''), z.uuid()], { error: 'Choose from the list' });
 const hex = z.string().regex(/^#([0-9a-fA-F]{3}|[0-9a-fA-F]{6})$/, 'Use a hex color');
-
-export const slugSchema = required('Enter a slug', 80).regex(
-  /^[a-z0-9]+(?:-[a-z0-9]+)*$/,
-  'Use lowercase letters, numbers and "-"',
-);
 
 const productTypeSchema = z
   .string()

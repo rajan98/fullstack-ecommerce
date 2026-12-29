@@ -3,7 +3,7 @@ import 'server-only';
 import { and, asc, count, desc, eq, gte, inArray, lt, or, sql, type SQL } from 'drizzle-orm';
 import { db } from '@/db/client';
 import { creditNotes, orderEvents, orders, payments, shipments, user } from '@/db/schema';
-import { addDaysInTz, startOfDayInTz } from '@/lib/datetime';
+import { addDaysInTz, parseDay } from '@/lib/datetime';
 import { contains, paginate } from '@/lib/db-helpers';
 import type { ListParams } from '@/lib/list-params';
 import type { PaymentMethodId } from '@/config/schema';
@@ -31,9 +31,6 @@ const listColumns = {
   total: orders.total,
 };
 
-/** The start of a calendar day in the store time zone (noon UTC avoids date shifts). */
-const dayStart = (day: string) => startOfDayInTz(new Date(`${day}T12:00:00Z`));
-
 export function listOrders(
   params: ListParams<'placedAt' | 'total' | 'orderNumber'>,
   { status, paymentStatus, paymentMethod, from, to }: OrderFilters = {},
@@ -50,8 +47,8 @@ export function listOrders(
     status && eq(orders.status, status),
     paymentStatus && eq(orders.paymentStatus, paymentStatus),
     paymentMethod && eq(orders.paymentProvider, paymentMethod),
-    from ? gte(orders.placedAt, dayStart(from)) : undefined,
-    to ? lt(orders.placedAt, addDaysInTz(dayStart(to), 1)) : undefined,
+    from ? gte(orders.placedAt, parseDay(from)) : undefined,
+    to ? lt(orders.placedAt, addDaysInTz(parseDay(to), 1)) : undefined,
   );
   const column = orders[params.sort];
   return paginate(

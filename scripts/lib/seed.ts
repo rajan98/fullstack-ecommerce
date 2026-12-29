@@ -17,6 +17,7 @@ import { readableTextColor } from '@/lib/color';
 import { productImageKey } from '@/lib/storage-keys';
 import { slugify } from '@/lib/utils';
 import { categoryTree, seedProducts, sizeChartData, type SeedProduct } from './seed-data';
+import { seedPages } from './seed-pages';
 
 const escapeXml = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;');
 
@@ -196,4 +197,5 @@ export async function seed(): Promise<void> {
   console.log(
     `\n✓ Seeded ${categoryIds.size} categories, ${chartIds.size} size charts, ${created} new products`,
   );
+  console.log(`✓ Added ${await seedPages()} page templates`);
 }

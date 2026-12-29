@@ -11,6 +11,7 @@ import { getSession } from '@/modules/auth/session';
 import { getCurrentCartId } from '@/modules/cart/identity';
 import { CheckoutForm } from '@/modules/checkout/components/CheckoutForm';
 import { getQuote } from '@/modules/checkout/service';
+import { readCouponCookie } from '@/modules/coupons/cookie';
 import { getProfile, listAddresses } from '@/modules/customers/service';
 import { findPendingOrderForCart } from '@/modules/orders/service';
 
@@ -43,10 +44,11 @@ async function Checkout() {
     userId ? listAddresses(userId) : [],
     userId ? getProfile(userId) : null,
   ]);
-  const quote = await getQuote(cartId, {
-    stateCode: addresses[0]?.stateCode,
-    pincode: addresses[0]?.postalCode,
-  });
+  const quote = await getQuote(
+    cartId,
+    { stateCode: addresses[0]?.stateCode, pincode: addresses[0]?.postalCode },
+    { userId: userId ?? null, couponCode: await readCouponCookie() },
+  );
   if (quote.lines.length === 0) redirect('/cart');
 
   return (

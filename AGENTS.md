@@ -16,9 +16,9 @@ ShopNest — modular, white-label e-commerce app. Next.js (App Router) + React +
 
 | Item | Value |
 |------|-------|
-| Current phase | **Phase 10 not started** |
-| Last completed phase | 09 — Engagement features (2026-12-29) · [docs/specs/engagement.md](docs/specs/engagement.md) |
-| Next action | Implement [Phase 10](docs/phases/phase-10-marketing-content.md) using skill `implement-phase` |
+| Current phase | **Phase 11 not started** |
+| Last completed phase | 10 — Coupons, newsletter, banners, CMS (2026-12-29) · [docs/specs/marketing.md](docs/specs/marketing.md) |
+| Next action | Implement [Phase 11](docs/phases/phase-11-dashboard-reports.md) using skill `implement-phase` |
 
 **MVP checkpoint reached:** the store can sell, fulfil, refund and take returns. Razorpay and Shiprocket are **disabled** (no credentials yet; Shiprocket is untested against the live API). Email provider is `console`. No GSTIN set, so orders carry no GST.
 
@@ -148,6 +148,7 @@ Without `.env`, run the UI with `SKIP_ENV_VALIDATION=1`. Next.js docs for the in
 
 | Date | Phase | Change |
 |------|-------|--------|
+| 2026-12-29 | 10 | Coupons (checkout + GST), newsletter double opt-in + CSV, home banners carousel, CMS pages + contact form (seeded templates); migration `0009` |
 | 2026-12-29 | 09 | Optional modules: wishlist, reviews (moderation, ratings, fit), recently viewed, back-in-stock emails; `features-off` test; migration `0008` |
 | 2026-12-29 | 08 | Shiprocket adapter (off), courier booking/pickup/labels, `/admin/shipments`, tracking webhook + sync cron, `docs/shiprocket.md`; migration `0007` |
 | 2026-12-29 | 07 | Admin orders, shipments, refunds + credit notes, invoices/packing slips, buyer order pages + guest lookup, returns & exchanges, status emails, admin customers; migration `0006` |

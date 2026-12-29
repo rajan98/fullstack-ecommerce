@@ -11,6 +11,17 @@ export const emailSchema = z.string().trim().toLowerCase().pipe(z.email('Enter a
 /** Database record id. */
 export const uuidSchema = z.uuid('Invalid id');
 
+/** A field hidden from people that bots fill in; pair it with the `Honeypot` input. */
+export const honeypotSchema = z.string().max(200).optional();
+
+/** A URL path segment, e.g. "men-t-shirts". */
+export const slugSchema = z
+  .string()
+  .trim()
+  .min(1, 'Enter a slug')
+  .max(80, 'Use at most 80 characters')
+  .regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/, 'Use lowercase letters, numbers and "-"');
+
 /** Largest accepted image upload (checked in the browser and on the server). */
 export const MAX_IMAGE_BYTES = 5 * 1024 * 1024;
 

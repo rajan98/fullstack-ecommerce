@@ -1,11 +1,18 @@
-/** Storefront footer: links, contact, social and the legal details required in India. */
+/** Storefront footer: links, CMS pages, newsletter, contact and the legal details required in India. */
 import { cacheLife } from 'next/cache';
 import Link from 'next/link';
+import { Suspense } from 'react';
 import { config } from '@/config';
+import { isEnabled } from '@/config/features';
+import { FooterPages } from '@/modules/cms/components/storefront/FooterPages';
+import { NewsletterForm } from '@/modules/newsletter/components/NewsletterForm';
 
 const SOCIAL_LABELS = { instagram: 'Instagram', facebook: 'Facebook', x: 'X', youtube: 'YouTube' };
 
 const telHref = (phone: string) => `tel:${phone.replace(/\s/g, '')}`;
+
+/** Links to CMS pages or the contact form, which don't exist with cmsPages off. */
+const isCmsLink = (href: string) => href.startsWith('/pages/') || href === '/contact';
 
 /** Current year in the store time zone; cached so pages can still be prerendered. */
 async function CopyrightYear() {
@@ -22,11 +29,18 @@ export function Footer() {
   const socialLinks = Object.entries(SOCIAL_LABELS)
     .map(([key, label]) => ({ label, href: social[key as keyof typeof SOCIAL_LABELS] }))
     .filter((link) => link.href);
+  const cms = isEnabled('cmsPages');
+  const columns = navigation.footer
+    .map((column) => ({
+      ...column,
+      links: column.links.filter((link) => cms || !isCmsLink(link.href)),
+    }))
+    .filter((column) => column.links.length > 0);
 
   return (
     <footer className="mt-16 border-t bg-muted/40 text-sm print:hidden">
-      <div className="mx-auto grid max-w-7xl gap-8 px-4 py-10 sm:grid-cols-2 lg:grid-cols-4">
-        {navigation.footer.map((column) => (
+      <div className="mx-auto grid max-w-7xl gap-8 px-4 py-10 sm:grid-cols-2 lg:grid-cols-[repeat(auto-fit,minmax(12rem,1fr))]">
+        {columns.map((column) => (
           <nav key={column.title} aria-label={column.title}>
             <h2 className="mb-3 font-semibold">{column.title}</h2>
             <ul className="space-y-2">
@@ -40,6 +54,12 @@ export function Footer() {
             </ul>
           </nav>
         ))}
+
+        {cms && (
+          <Suspense>
+            <FooterPages skip={columns.flatMap((c) => c.links.map((l) => l.href))} />
+          </Suspense>
+        )}
 
         <section className="space-y-2">
           <h2 className="mb-3 font-semibold">Contact us</h2>
@@ -83,6 +103,11 @@ export function Footer() {
           </p>
         </section>
       </div>
+      {isEnabled('newsletter') && (
+        <div className="mx-auto max-w-md px-4 pb-8">
+          <NewsletterForm />
+        </div>
+      )}
       <p className="border-t px-4 py-4 text-center text-muted-foreground">
         © <CopyrightYear /> {site.name}
       </p>

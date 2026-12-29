@@ -110,6 +110,12 @@ export function addDaysInTz(date: DateInput, days: number): Date {
   return new Date(fromZonedTime(wallClock).getTime() + instant.getUTCMilliseconds());
 }
 
+/** Midnight (store time) at the start of a "YYYY-MM-DD" day. */
+export const parseDay = (day: string) => startOfDayInTz(new Date(`${day}T12:00:00Z`));
+
+/** The "YYYY-MM-DD" day of an instant in the store time zone. */
+export const toDay = (date: DateInput) => formatLocalDateTime(date).slice(0, 10);
+
 /** Indian financial year (April–March) of a date, e.g. "26-27". */
 export function financialYear(date: DateInput): string {
   const { year, month } = zonedParts(new Date(date));

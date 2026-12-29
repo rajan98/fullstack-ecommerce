@@ -7,6 +7,8 @@ import { config } from '@/config';
 import type { SendEmailInput } from '@/core/ports/email';
 import { AdminNewOrder } from '@/emails/AdminNewOrder';
 import { BackInStock, type BackInStockProps } from '@/emails/BackInStock';
+import { ContactMessage, type ContactMessageProps } from '@/emails/ContactMessage';
+import { NewsletterConfirm, type NewsletterConfirmProps } from '@/emails/NewsletterConfirm';
 import { OrderConfirmation, type OrderEmailProps } from '@/emails/OrderConfirmation';
 import { OrderUpdate } from '@/emails/OrderUpdate';
 import { ResetPassword } from '@/emails/ResetPassword';
@@ -185,6 +187,27 @@ export function sendBackInStock({ to, ...props }: BackInStockProps & { to: strin
     to,
     subject: `${props.productName} is back in stock at ${config.site.name}`,
     react: createElement(BackInStock, props),
+  });
+}
+
+export function sendNewsletterConfirmation({
+  to,
+  ...props
+}: NewsletterConfirmProps & { to: string }) {
+  return deliver('newsletter confirmation', {
+    to,
+    subject: `Confirm your subscription to ${config.site.name}`,
+    react: createElement(NewsletterConfirm, props),
+  });
+}
+
+export function sendContactMessage(props: ContactMessageProps) {
+  const admins = config.notifications.adminEmails;
+  return deliver('contact message', {
+    to: admins.length ? admins : config.contact.email,
+    replyTo: props.email,
+    subject: `Contact form: ${props.subject}`,
+    react: createElement(ContactMessage, props),
   });
 }
 

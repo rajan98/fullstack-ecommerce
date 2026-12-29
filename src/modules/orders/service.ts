@@ -12,6 +12,7 @@ import { nextDocumentNumber } from '@/lib/db-helpers';
 import { removeOrderedItems } from '@/modules/cart/service';
 import { announceRestock } from '@/modules/catalog/restock';
 import { releaseStock } from '@/modules/catalog/stock';
+import { releaseCoupon } from '@/modules/coupons/service';
 import { addOrderEvent } from './events';
 import { notifyStatusChange } from './notify';
 import { canTransition, type OrderStatus, type PaymentStatus } from './state';
@@ -132,6 +133,8 @@ export async function transition(
       changes.cancelledAt = now;
       await releaseStock(tx, lines, orderId);
       restocked = lines.map((line) => line.variantId);
+      // The buyer (and the code's limit) get the use back.
+      if (order.couponCode) await releaseCoupon(tx, orderId);
     }
     await tx.update(orders).set(changes).where(eq(orders.id, orderId));
     await addOrderEvent(

@@ -23,11 +23,13 @@ import { FormCheckbox } from '@/components/shared/forms/FormSelect';
 import { GstinInput, PhoneInput } from '@/components/shared/forms/IndiaInputs';
 import { SubmitButton } from '@/components/shared/forms/SubmitButton';
 import { config } from '@/config';
+import { isEnabled } from '@/config/features';
 import { formatDayMonth, addDaysInTz } from '@/lib/datetime';
 import { formatMoney } from '@/lib/money';
 import { priceSummary } from '@/lib/price-summary';
 import { safely } from '@/lib/safely';
 import { withoutKeys } from '@/lib/utils';
+import { CouponBox } from '@/modules/coupons/components/storefront/CouponBox';
 import { placeOrderAction, previewCheckoutAction } from '../actions';
 import { checkoutSchema, type CheckoutData, type CheckoutInput } from '../schemas';
 import type { CheckoutQuote } from '../service';
@@ -315,6 +317,9 @@ export function CheckoutForm({
       <aside className="h-fit space-y-4 rounded-lg border p-4 lg:sticky lg:top-20">
         <h2 className="font-semibold">Your order</h2>
         <OrderItemList items={quote.lines} />
+        {isEnabled('coupons') && (
+          <CouponBox coupon={quote.coupon} onChange={() => requote(selection)} />
+        )}
         <div className="hidden lg:block">
           <PriceDetails summary={summary} />
         </div>

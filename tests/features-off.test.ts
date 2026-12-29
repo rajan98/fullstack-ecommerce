@@ -3,13 +3,14 @@
  * refuse. Runs without a database or .env.
  */
 import { createElement } from 'react';
-import { renderToStaticMarkup } from 'react-dom/server';
+import { renderToReadableStream, renderToStaticMarkup } from 'react-dom/server';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import type { ProductCardData } from '@/core/types';
 import { withConfig } from './helpers/config';
 
 const notifyRestocked = vi.hoisted(() => vi.fn());
 vi.mock('@/modules/back-in-stock/service', () => ({ notifyRestocked }));
+vi.mock('next/cache', async (original) => ({ ...(await original()), cacheLife: () => {} }));
 
 const OFF = {
   features: {
@@ -55,6 +56,10 @@ const load = () =>
       import('@/modules/recently-viewed/actions'),
       import('@/modules/back-in-stock/actions'),
       import('@/modules/returns/actions'),
+      import('@/modules/coupons/actions'),
+      import('@/modules/newsletter/actions'),
+      import('@/modules/banners/actions'),
+      import('@/modules/cms/actions'),
     ]),
     // The pages gated by a feature.
     Promise.all([
@@ -63,6 +68,13 @@ const load = () =>
       import('@/app/admin/reviews/page'),
       import('@/app/admin/returns/page'),
       import('@/app/account/returns/page'),
+      import('@/app/admin/coupons/page'),
+      import('@/app/admin/newsletter/page'),
+      import('@/app/(shop)/newsletter/confirm/page'),
+      import('@/app/admin/banners/page'),
+      import('@/app/admin/pages/page'),
+      import('@/app/(shop)/pages/[slug]/page'),
+      import('@/app/(shop)/contact/page'),
     ]),
     // Core pages must still load.
     Promise.all([
@@ -71,6 +83,10 @@ const load = () =>
       import('@/app/(shop)/products/[slug]/page'),
       import('@/app/account/page'),
       import('@/app/admin/inventory/page'),
+    ]),
+    Promise.all([
+      import('@/components/layout/Footer'),
+      import('@/app/api/admin/newsletter/export/route'),
     ]),
   ]);
 
@@ -88,7 +104,21 @@ describe('with every optional feature off', () => {
     const [{ getAdminNav, getAccountNav }] = modules;
     const links = [...getAdminNav('admin'), ...getAccountNav()].map((item) => item.href);
     expect(links).toContain('/admin/orders');
-    expect(links.filter((href) => /wishlist|reviews|returns/.test(href))).toEqual([]);
+    expect(
+      links.filter((href) =>
+        /wishlist|reviews|returns|coupons|newsletter|banners|pages/.test(href),
+      ),
+    ).toEqual([]);
+  });
+
+  it('drops the CMS links and signup form from the footer, and the export', async () => {
+    const [, , , , , , , [{ Footer }, { GET }]] = modules;
+    const html = await new Response(await renderToReadableStream(createElement(Footer))).text();
+    expect(html).toContain('Grievance officer');
+    expect(html).not.toMatch(/href="\/(pages\/|contact)|type="email"/);
+    expect(
+      (await GET(new Request('http://test/api/admin/newsletter/export') as never)).status,
+    ).toBe(404);
   });
 
   it('shows no stars or wishlist hearts on product cards', () => {
@@ -118,7 +148,8 @@ describe('with every optional feature off', () => {
   });
 
   it('refuses their actions', async () => {
-    const [, , , , [wishlist, reviews, recent, stock, returns]] = modules;
+    const [, , , , [wishlist, reviews, recent, stock, returns, ...marketing]] = modules;
+    const [coupons, newsletter, banners, cms] = marketing;
     const actions = [
       wishlist.toggleWishlistAction,
       wishlist.moveToCartAction,
@@ -127,6 +158,12 @@ describe('with every optional feature off', () => {
       recent.getRecentProductsAction,
       stock.requestBackInStockAction,
       returns.createReturnAction,
+      coupons.applyCouponAction,
+      coupons.createCouponAction,
+      newsletter.subscribeAction,
+      banners.createBannerAction,
+      cms.createPageAction,
+      cms.sendContactMessageAction,
     ];
     for (const action of actions) {
       expect(await action({})).toEqual({ ok: false, error: 'This feature is not available' });

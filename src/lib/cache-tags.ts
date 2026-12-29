@@ -5,4 +5,8 @@ export const tags = {
   product: (id: string) => `product:${id}`,
   category: (id: string) => `category:${id}`,
   sizeChart: (id: string) => `size-chart:${id}`,
+  banners: 'banners',
+  /** The footer page list and sitemap. */
+  pages: 'pages',
+  page: (slug: string) => `page:${slug}`,
 };

@@ -4,11 +4,10 @@
 import { randomUUID } from 'node:crypto';
 import { updateTag } from 'next/cache';
 import { z } from 'zod';
-import { getStorage } from '@/adapters/storage';
 import type { Role } from '@/core/types';
 import { defineAction } from '@/lib/action';
 import { tags } from '@/lib/cache-tags';
-import { processImageUpload } from '@/lib/images';
+import { storePublicImage } from '@/lib/uploads';
 import { categoryImageKey, productImageKey, sizeChartImageKey } from '@/lib/storage-keys';
 import { uuidSchema } from '@/lib/validation';
 import {
@@ -38,18 +37,8 @@ const IMAGE_KEYS = {
 
 export const uploadImageAction = defineAction(
   { schema: uploadImageSchema, auth: STAFF },
-  async ({ file, folder }) => {
-    const image = await processImageUpload(file);
-    const key = IMAGE_KEYS[folder](randomUUID(), image.extension);
-    await getStorage().upload({
-      key,
-      body: image.body,
-      contentType: image.contentType,
-      visibility: 'public',
-      cacheControl: '31536000',
-    });
-    return { key, url: getStorage().getPublicUrl(key) };
-  },
+  async ({ file, folder }) =>
+    storePublicImage(file, (extension) => IMAGE_KEYS[folder](randomUUID(), extension)),
 );
 
 // Categories

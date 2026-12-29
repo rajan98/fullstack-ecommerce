@@ -612,8 +612,8 @@ On any new session (Better Auth `hooks.after`) the guest cart is moved into the 
 | Table | Columns |
 |-------|---------|
 | `coupons` | id, code (unique, uppercase), description, type enum(`percent`,`fixed`,`free_shipping`), value int, min_subtotal int null, max_discount int null, usage_limit int null, usage_limit_per_customer int null, used_count int default 0, applies_to enum(`all`,`categories`), category_ids uuid[], starts_at, ends_at, is_active, timestamps |
-| `coupon_redemptions` | id, coupon_id→coupons, order_id→orders, user_id null, email, amount, created_at |
-| `newsletter_subscribers` | id, email unique, status enum(`pending`,`subscribed`,`unsubscribed`), token, confirmed_at, created_at |
+| `coupon_redemptions` | id, coupon_id→coupons (restrict), order_id→orders unique, user_id null, email, amount (saved), created_at |
+| `newsletter_subscribers` | id, email unique, status enum(`pending`,`subscribed`,`unsubscribed`), token unique, confirmed_at, timestamps |
 | `banners` | id, title, subtitle, image_key, cta_label, cta_href, position int, is_active, starts_at, ends_at, timestamps |
 | `pages` | id, slug unique, title, body (markdown), is_published, show_in_footer, seo_title, seo_description, timestamps |
 
@@ -768,6 +768,8 @@ Steps:
 6. `total` = Σ line totals of items, shipping and COD fee (equals amounts when inclusive; taxable + tax when exclusive).
 
 All integer paise; round half-up per line. **Server always recomputes; client totals are display-only** — the form sends `expectedTotal` and the order is refused if the real total differs. `placeOfSupply` = shipping address `state_code`; before an address is chosen, preview assumes intra-state.
+
+**Coupons** (⚑ `coupons`, `modules/coupons`): `applyCouponAction` checks the code and stores it in the httpOnly cookie `checkout_coupon`. `getQuote` and `placeOrder` re-run `validateCoupon` (active, dates, total and per-customer limits, minimum subtotal, category scope incl. subcategories) and pass the discount to `calculateTotals`. The order transaction calls `redeemCoupon` (conditional `used_count` update, then a redemption row) and sets `orders.coupon_code`; cancelling the order calls `releaseCoupon`. Returns don't give the use back.
 
 ### §11.2 Place order sequence
 
@@ -998,6 +1000,12 @@ Test DB: the dev Supabase project from `.env` is disposable (`pnpm db:reset` wit
 | D79 | 2026-12-29 | Wishlist state is a promise from the shop layout, read by each heart | Product cards stay cached and shared |
 | D80 | 2026-12-29 | Recently viewed cards come from a public server action | Ids exist only in the browser |
 | D81 | 2026-12-29 | Reviewers are shown as "First L." | Don't expose full names |
+| D82 | 2026-12-29 | The coupon code lives in an httpOnly cookie and is re-checked on every quote and order | Works for guests; the client can't set a discount |
+| D83 | 2026-12-29 | Coupon uses are taken by a conditional update inside the order TX, before the per-customer check | The row lock makes both limits race-safe |
+| D84 | 2026-12-29 | Only cancellation returns a coupon use | A returned order still used the offer |
+| D85 | 2026-12-29 | Newsletter confirm/unsubscribe need a button press | Mail scanners open links |
+| D86 | 2026-12-29 | Banners are cached; their dates are checked per request | Schedules take effect on time without a cron |
+| D87 | 2026-12-29 | CMS page templates are seeded by slug (`db:seed`), not migrated | Content belongs to the store owner |
 
 ---
 
@@ -1060,12 +1068,14 @@ Pure functions, no DB. `engine.ts` exports `isGstCharged(config)`, `resolveTaxCl
 | `lib/address.ts` | `addressLines` | Printable address lines | 06 |
 | `lib/safely.ts` | `safely` | Wrap client server-action calls: network failures become `{ok:false}`; redirects pass | 05, 06 |
 | `lib/money.ts` | `formatMoney`, `toMinor`, `fromMinor`, `percentOff`, `allocate` | All money display/convert; MRP % off; exact pro-rata shares | 00, 07 |
-| `lib/datetime.ts` | `formatDate`, `formatDayMonth`, `formatDateTime`, `formatRelative`, `formatLocalDateTime`, `startOfDayInTz`, `financialYear`, `addDaysInTz` | All date display & IST day math | 00, 04, 08 |
+| `lib/datetime.ts` | `formatDate`, `formatDayMonth`, `formatDateTime`, `formatRelative`, `formatLocalDateTime`, `startOfDayInTz`, `financialYear`, `addDaysInTz`, `parseDay`, `toDay` | All date display & IST day math (`parseDay`/`toDay` ↔ date inputs) | 00, 04, 08, 10 |
+| `lib/schedule.ts` | `dayFieldSchema`, `checkDayOrder`, `toSchedule`, `toDays`, `isLive`, `describeSchedule`, `scheduleStatus` | "From day … to day" windows (coupons, banners) | 10 |
+| `lib/csv.ts` | `toCsv` | CSV downloads, safe against spreadsheet formulas | 10 |
 | `lib/color.ts` | `buildThemeCss`, `luminance`, `readableTextColor` | Theme CSS vars, contrast | 00 |
 | `lib/india/states.ts` | `INDIAN_STATES`, `getStateByGstCode` | State selects, place of supply | 00 |
 | `lib/india/validators.ts` | `pincodeSchema`, `indianMobileSchema`, `gstinSchema`, `normalizeMobile` | Address/phone/GSTIN validation | 00 |
 | `lib/india/words.ts` | `amountInWordsINR` | Invoices | 00 |
-| `lib/validation.ts` | `emailSchema`, `uuidSchema`, `moneyInputSchema` (₹ string → paise), `paginationSchema`, `phoneSchema`, `optionalPhoneSchema`, `optionalGstinSchema`, `addressSchema`, `MAX_IMAGE_BYTES` | Shared Zod schemas and upload limit — never redefine | 00, 02, 03 |
+| `lib/validation.ts` | `emailSchema`, `uuidSchema`, `slugSchema`, `honeypotSchema`, `moneyInputSchema` (₹ string → paise), `paginationSchema`, `phoneSchema`, `optionalPhoneSchema`, `optionalGstinSchema`, `addressSchema`, `MAX_IMAGE_BYTES` | Shared Zod schemas and upload limit — never redefine | 00, 02, 03, 10 |
 | `lib/logger.ts` | `logger` | Logging | 00 |
 | `config/features.ts` | `isEnabled`, `requireFeature`, `FeatureGate` | Feature flags | 00 |
 | `core/errors.ts` | `AppError`, `NotFoundError`, `ForbiddenError`, `UnauthorizedError`, `ValidationError`, `ConflictError`, `OutOfStockError` | Errors thrown by services | 00 |
@@ -1079,6 +1089,7 @@ Pure functions, no DB. `engine.ts` exports `isGstCharged(config)`, `resolveTaxCl
 | `lib/cache-tags.ts` | `tags.*` | Cache tags | 03 |
 | `lib/storage-keys.ts` | `productImageKey`, `categoryImageKey`, `bannerImageKey`, `sizeChartImageKey`, `returnImageKey` | Storage keys | 01 |
 | `lib/images.ts` 🔒 | `processImageUpload` | Validate + WebP convert uploads | 01 |
+| `lib/uploads.ts` 🔒 | `storePublicImage` | Process + store an uploaded public image, returns key and URL | 10 |
 | `db/columns.ts` | `id`, `createdAt`, `timestamps`, `money` | Table columns | 01 |
 | `adapters/storage` 🔒 | `getStorage`, `getLocalStorage` | File storage | 01 |
 | `adapters/email` 🔒 | `getEmail` | Sending email | 01 |
@@ -1122,7 +1133,7 @@ Pure functions, no DB. `engine.ts` exports `isGstCharged(config)`, `resolveTaxCl
 
 | Path | Components | Phase |
 |------|-----------|-------|
-| `forms/` | `FormField`, `FormInput`, `FormNumberInput`, `FormTextarea`, `FormSelect` (`emptyLabel`, `onValueChange`), `FormCheckbox`, `MoneyInput` (₹ ↔ paise), `AmountInput` (bare paise input for grids), `PhoneInput` (+91), `PincodeInput`, `StateSelect`, `GstinInput`, `AddressForm` (account + checkout + admin), `SubmitButton` | 02, 03 |
+| `forms/` | `FormField`, `FormInput`, `FormNumberInput`, `FormTextarea`, `FormSelect` (`emptyLabel`, `onValueChange`), `FormCheckbox`, `MoneyInput` (₹ ↔ paise), `AmountInput` (bare paise input for grids), `PhoneInput` (+91), `PincodeInput`, `StateSelect`, `GstinInput`, `AddressForm` (account + checkout + admin), `SubmitButton`, `MarkdownField` (write + preview), `Honeypot` | 02, 03, 10 |
 | `ConfirmDialog.tsx` | `ConfirmDialog` (destructive actions, any area) | 02 |
 | `ActionButton.tsx`, `ActionDialog.tsx`, `DialogFields.tsx` | `ActionButton` (one-click action), `ActionDialog` (small form → action), `DialogInput`, `DialogSelect`, `DialogTextarea` | 07, 08 |
 | `Markdown.tsx` | `Markdown` (sanitized markdown: descriptions, CMS) | 03 |

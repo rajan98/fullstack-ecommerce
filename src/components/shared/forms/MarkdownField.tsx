@@ -1,18 +1,19 @@
 'use client';
 
-/** Markdown textarea with a preview tab. */
-import { useWatch, type Control } from 'react-hook-form';
+/** Markdown textarea with a preview tab. Usage: <MarkdownField control={form.control} name="body" label="Text" /> */
+import { useWatch, type Control, type FieldValues } from 'react-hook-form';
 import { Markdown } from '@/components/shared/Markdown';
-import { FormTextarea } from '@/components/shared/forms/FormInput';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
-import type { ProductFormValues, ProductInput } from '../../schemas';
+import type { BaseFieldProps } from './FormField';
+import { FormTextarea } from './FormInput';
 
-export function DescriptionField({
+export function MarkdownField<T extends FieldValues>({
   control,
-}: {
-  control: Control<ProductFormValues, unknown, ProductInput>;
-}) {
-  const description = useWatch({ control, name: 'description' });
+  name,
+  label,
+  rows = 8,
+}: BaseFieldProps<T> & { rows?: number }) {
+  const value = useWatch({ control: control as Control<T>, name }) as string;
   return (
     <Tabs defaultValue="write">
       <TabsList>
@@ -22,15 +23,15 @@ export function DescriptionField({
       <TabsContent value="write">
         <FormTextarea
           control={control}
-          name="description"
-          label="Description"
+          name={name}
+          label={label}
           description="Markdown: **bold**, - lists, ## headings."
-          rows={8}
+          rows={rows}
         />
       </TabsContent>
       <TabsContent value="preview" className="min-h-40 rounded-lg border p-3">
-        {description ? (
-          <Markdown>{description}</Markdown>
+        {value ? (
+          <Markdown>{value}</Markdown>
         ) : (
           <p className="text-sm text-muted-foreground">Nothing to preview.</p>
         )}

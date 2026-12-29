@@ -5,10 +5,14 @@ import type { NavItem, Role } from '@/core/types';
 import { adminModule } from './admin/module';
 import { authModule } from './auth/module';
 import { backInStockModule } from './back-in-stock/module';
+import { bannersModule } from './banners/module';
 import { cartModule } from './cart/module';
 import { catalogModule } from './catalog/module';
 import { checkoutModule } from './checkout/module';
+import { cmsModule } from './cms/module';
+import { couponsModule } from './coupons/module';
 import { customersModule } from './customers/module';
+import { newsletterModule } from './newsletter/module';
 import { ordersModule } from './orders/module';
 import { recentlyViewedModule } from './recently-viewed/module';
 import { returnsModule } from './returns/module';
@@ -36,6 +40,10 @@ export const modules: ModuleManifest[] = [
   reviewsModule,
   cartModule,
   checkoutModule,
+  couponsModule,
+  bannersModule,
+  cmsModule,
+  newsletterModule,
   customersModule,
   wishlistModule,
   recentlyViewedModule,

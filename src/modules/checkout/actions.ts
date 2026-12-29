@@ -12,6 +12,7 @@ import { getCurrentCartId } from '@/modules/cart/identity';
 import { canViewOrder, rememberOrder } from '@/modules/orders/access';
 import { GUEST_ACTOR } from '@/modules/orders/events';
 import { findOrderByNumber } from '@/modules/orders/service';
+import { clearCouponCookie, readCouponCookie } from '@/modules/coupons/cookie';
 import { checkoutSchema, orderNumberSchema, quoteSchema } from './schemas';
 import * as service from './service';
 
@@ -27,8 +28,11 @@ const orderPage = (orderNumber: string) =>
 export const previewCheckoutAction = defineAction(
   { schema: quoteSchema, auth: 'public' },
   // Each quote comes with a new attempt id, so a reused form never repeats an earlier order.
-  async (selection) => ({
-    ...(await service.getQuote(await getCurrentCartId(), selection)),
+  async (selection, { user }) => ({
+    ...(await service.getQuote(await getCurrentCartId(), selection, {
+      userId: user?.id ?? null,
+      couponCode: await readCouponCookie(),
+    })),
     attemptId: randomUUID(),
   }),
 );
@@ -39,10 +43,13 @@ export const placeOrderAction = defineAction(
     const order = await service.placeOrder(data, {
       userId: user?.id ?? null,
       cartId: await getCurrentCartId(),
+      couponCode: await readCouponCookie(),
     });
     await rememberOrder(order.id);
     updateTag(tags.catalog);
-    // Online payments open on the order page; COD orders are already confirmed.
+    // COD orders are already confirmed. Online payments open on the order page, and keep the
+    // coupon in case the payment is abandoned.
+    if (data.paymentMethod === 'cod') await clearCouponCookie();
     const pay = data.paymentMethod === 'cod' ? '' : '&pay=1';
     redirect(`${orderPage(order.orderNumber)}${pay}`);
   },
@@ -53,6 +60,7 @@ export const confirmRazorpayPaymentAction = defineAction(
   async ({ orderNumber, payload }) => {
     const order = await viewableOrder(orderNumber);
     await service.confirmRazorpayPayment(order.id, payload);
+    await clearCouponCookie();
     redirect(orderPage(order.orderNumber));
   },
 );
