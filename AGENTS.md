@@ -16,9 +16,9 @@ ShopNest — modular, white-label e-commerce app. Next.js (App Router) + React +
 
 | Item | Value |
 |------|-------|
-| Current phase | **Design complete — Phase 00 not started** |
-| Last completed phase | — |
-| Next action | Implement [Phase 00](docs/phases/phase-00-foundation.md) using skill `implement-phase` |
+| Current phase | **Phase 01 not started** |
+| Last completed phase | 00 — Foundation (2026-12-29) · details: [docs/specs/foundation.md](docs/specs/foundation.md) |
+| Next action | Implement [Phase 01](docs/phases/phase-01-data-and-adapters.md) using skill `implement-phase` (needs a filled `.env`) |
 
 (Full status table: [docs/phases/README.md](docs/phases/README.md))
 
@@ -30,8 +30,8 @@ ShopNest — modular, white-label e-commerce app. Next.js (App Router) + React +
 |---------|---------|----------------|
 | `pnpm dev` | Dev server | P00 |
 | `pnpm build` / `pnpm start` | Production build / run | P00 |
-| `pnpm lint` / `pnpm typecheck` / `pnpm format` | Quality | P00 |
-| `pnpm test` / `pnpm test:e2e` | Vitest / Playwright | P00 / P12 |
+| `pnpm lint` / `pnpm typecheck` / `pnpm format` / `pnpm format:check` | Quality | P00 |
+| `pnpm test` / `pnpm test:watch` / `pnpm test:e2e` | Vitest / Playwright | P00 / P12 |
 | `pnpm db:generate` | Generate SQL migration from schema changes | P01 |
 | `pnpm db:migrate` | Apply migrations (uses `DIRECT_DATABASE_URL`) | P01 |
 | `pnpm db:studio` | Drizzle Studio | P01 |
@@ -60,7 +60,11 @@ ShopNest — modular, white-label e-commerce app. Next.js (App Router) + React +
 | `src/lib/` | ★ Reusable helpers: `action`, `money`, `datetime`, `india/*`, `validation`, `db-helpers`, `cache-tags`… (specs §19) |
 | `src/emails/` | React Email templates + `components/` building blocks |
 | `scripts/` | setup, doctor, seed, create-admin, migrate-storage |
+| `tests/helpers/` | `makeConfig`, `withConfig` |
 | `docs/phases/` | Phase plans and status |
+| `docs/specs/` | ★ What is built and how to extend it (read before editing an area) |
+
+Without `.env`, run the UI with `SKIP_ENV_VALIDATION=1`. Next.js docs for the installed version: `node_modules/next/dist/docs/`.
 
 ## 5. Golden Rules (MUST)
 
@@ -86,7 +90,8 @@ ShopNest — modular, white-label e-commerce app. Next.js (App Router) + React +
 | Enable Shiprocket | `providers.shipping` + env · `docs/shiprocket.md` (P08) · skill `deploy-go-live` |
 | Add a size/color/product type | `site.config.ts` → `catalog` · specs §3 |
 | Add a config key | `src/config/schema.ts` · skill `site-config` · specs §3 |
-| Add an env var | `src/config/env.ts` + `.env.example` · specs §4 |
+| Add an env var | `src/config/env-schema.ts` + `.env.example` · specs §4 |
+| Theme, layout, config, testing how-tos | [docs/specs/foundation.md](docs/specs/foundation.md) |
 | Find/add a reusable helper/component/hook | specs §19 · skill `shared-code` |
 | Add/toggle an optional feature | skill `add-feature-module` · specs §5 |
 | Add a storage/payment/email/shipping provider | skill `add-provider-adapter` · specs §6 |
@@ -122,11 +127,13 @@ ShopNest — modular, white-label e-commerce app. Next.js (App Router) + React +
 2. `docs/phases/README.md`: update status row.
 3. This file: §2 status, §3 commands (if new scripts), §4/§6 (if new locations), §9 changelog (1 line).
 4. `specs.md`: update affected sections; add a §17 decision row for any deviation or new decision; add §19 rows for new shared code.
-5. Keep entries terse — tables and bullets, no prose.
+5. `docs/specs/<area>.md`: create/update the implementation spec (where things are, how to, gotchas) and list it in `docs/specs/README.md`.
+6. Keep entries terse — tables and bullets, no prose. Write clean, readable code.
 
 ## 9. Changelog (latest first, keep last 15)
 
 | Date | Phase | Change |
 |------|-------|--------|
+| 2026-12-29 | 00 | Foundation built: Next 16 + Cache Components, `site.config.ts` + validation, env checks, India toolkit, theme/shell, CI; new `docs/specs/` |
 | 2026-12-29 | Design | India + fashion profile: Razorpay/COD in P06, GST engine + invoices (§18), IST, Shiprocket as new P08 (old 08–13 → 09–14), returns/exchanges, back-in-stock, Shared Code Catalog (§19), skill `shared-code` |
 | 2026-12-29 | Design | Created specs.md, AGENTS.md, phase plans 00–13, skills |

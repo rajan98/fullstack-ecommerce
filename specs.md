@@ -107,8 +107,10 @@ config/ is importable from everywhere. core/ imports nothing from app/modules/ad
 ├── .env.example              # all env vars, grouped by provider
 ├── drizzle.config.ts
 ├── next.config.ts
+├── vitest.config.mts
 ├── vercel.json               # cron jobs
 ├── docs/phases/              # phase plans + status index
+├── docs/specs/               # implementation specs: what is built and how to extend it
 ├── .github/skills/           # AI skills (how-to workflows)
 ├── .github/workflows/ci.yml
 ├── public/brand/             # logo.svg, logo-dark.svg, favicon.ico, og-image.png
@@ -127,7 +129,8 @@ config/ is importable from everywhere. core/ imports nothing from app/modules/ad
     ├── config/
     │   ├── schema.ts         # Zod schema + defineConfig() + types
     │   ├── index.ts          # export const config (validated site.config)
-    │   ├── env.ts            # validated env (server-only), provider-conditional
+    │   ├── env-schema.ts     # env rules per provider (pure parseEnv)
+    │   ├── env.ts            # validated env (server-only)
     │   ├── features.ts       # isEnabled(), requireFeature(), <FeatureGate>
     │   └── fonts.ts          # supported next/font map
     ├── core/
@@ -173,7 +176,8 @@ config/ is importable from everywhere. core/ imports nothing from app/modules/ad
     │   ├── cache-tags.ts     # all cache tag builders (§14)
     │   ├── logger.ts
     │   └── utils.ts          # cn(), slugify(), absoluteUrl()
-    └── middleware.ts         # (named proxy.ts on Next 16+) optimistic auth redirects only
+    ├── instrumentation.ts    # validates env when the server starts
+    └── proxy.ts              # Next 16 middleware: optimistic auth redirects only (P02)
 ```
 
 **Module list**
@@ -216,8 +220,8 @@ export default defineConfig({
     name: 'ShopNest',
     tagline: 'Style that fits. Delivered across India.',
     description: 'ShopNest — clothing and footwear for men, women and kids.',
-    url: process.env.NEXT_PUBLIC_SITE_URL ?? 'http://localhost:3000',
-    logo: { light: '/brand/logo.svg', dark: '/brand/logo-dark.svg', alt: 'ShopNest', width: 140, height: 32 },
+    url: process.env.NEXT_PUBLIC_SITE_URL || 'http://localhost:3000',
+    logo: { light: '/brand/logo.svg', dark: '/brand/logo-dark.svg', width: 32, height: 32 },  // showName: true by default
     favicon: '/brand/favicon.ico',
     ogImage: '/brand/og-image.png',
   },
@@ -337,7 +341,7 @@ export default defineConfig({
       { title: 'Help', links: [{ label: 'Track order', href: '/orders/lookup' }, { label: 'Returns & exchanges', href: '/pages/returns' }] },
     ],
   },
-  seo: { titleTemplate: '%s | ShopNest', defaultTitle: 'ShopNest', keywords: ['clothing', 'footwear', 'fashion India'] },
+  seo: { keywords: ['clothing', 'footwear', 'fashion India'] },   // titleTemplate/defaultTitle derive from site.name
   notifications: { adminEmails: ['orders@shopnest.example'] },
 });
 ```
@@ -348,14 +352,16 @@ export default defineConfig({
 - A payment method/shipping provider is active only if enabled here **and** its env vars are present (`pnpm doctor` reports gaps).
 - `src/config/index.ts` exports `config` (typed, frozen). Import it as `import { config } from '@/config'`.
 - Client components may import `config` (it contains no secrets).
-- Theme colors are injected as CSS variables in the root layout (`--primary`, `--primary-foreground`, `--accent`, `--radius`) and consumed by Tailwind/shadcn tokens.
+- Theme colors are injected as CSS variables in the root layout: `--primary`, `--primary-foreground`, `--brand-accent`, `--brand-accent-foreground` (auto black/white), `--radius`. A near-black `primary` is swapped with its foreground in dark mode. shadcn's `--accent` stays a neutral hover color.
+- Derived defaults: `seo.titleTemplate` = `"%s | <site.name>"`, `seo.defaultTitle` and `site.logo.alt` = `site.name`, so a rename needs one edit. `site.logo.showName` (default `true`) shows the name beside the logo image; set `false` for wordmark logos.
+- `commerce.invoicePrefix` is max **2** characters (credit note `<prefix>C/YY-YY/000000` must fit 16).
 - Adding a config key: update Zod schema (with default) → `site.config.ts` → usage → this section. See skill `site-config`.
 
 ---
 
 ## §4 Environment Variables
 
-Validated in `src/config/env.ts` (Zod, `server-only`). Variables for a provider are **required only when that provider is selected/enabled** (`config.providers`, `config.payments.<id>.enabled`). `SKIP_ENV_VALIDATION=1` allowed for CI lint/typecheck only.
+Rules live in `src/config/env-schema.ts`; `src/config/env.ts` (`server-only`) exports `env` and `src/instrumentation.ts` validates it when the server starts. Variables for a provider are **required only when that provider is selected/enabled** (`config.providers`, `config.payments.<id>.enabled`, `auth.methods`). `SKIP_ENV_VALIDATION=1` is for CI and UI-only local previews.
 
 Local file: `.env` (or `.env.local`) — both gitignored; never commit. Use a **dev** Supabase project locally, never production.
 
@@ -838,7 +844,8 @@ stateDiagram-v2
 ## §13 Design System & UI
 
 - **Look:** clean, modern, image-first. Generous whitespace, 4/8px spacing scale, max content width 1280px.
-- **Tokens:** CSS variables from `config.theme` (`--primary`, `--primary-foreground`, `--accent`, `--radius`) + shadcn neutral palette; dark mode via `next-themes` when `theme.darkMode`.
+- **Tokens:** CSS variables from `config.theme` (`--primary`, `--primary-foreground`, `--brand-accent`, `--brand-accent-foreground`, `--radius`) built by `lib/color.ts` + shadcn neutral palette (`--accent` = neutral hover); dark mode via `next-themes` when `theme.darkMode`.
+- **Forms:** shadcn `field` + react-hook-form `Controller` (shadcn 4 has no `form` component).
 - **Fonts:** `src/config/fonts.ts` maps keys (`inter`, `poppins`, `manrope`, `dm-sans`) to `next/font/google` instances (next/font needs static calls).
 - **Breakpoints:** mobile-first; product grid 2 cols (mobile) → 3 (md) → 4 (lg).
 - **Storefront components:** `Header` (logo, gender/category nav, search, account, wishlist⚑, cart badge), `MobileNav` (Sheet), `Footer` (incl. legal: business name, grievance officer), `ProductCard` (image swaps to 2nd image on hover, color dots, MRP strike + % off), `ProductGrid`, `Price` (selling price, MRP strikethrough, `% off`, "Inclusive of all taxes" when `pricesIncludeTax`), `ColorSwatches`, `SizeSelector` (buttons; out-of-stock sizes struck through; "Only N left"), `SizeGuideDialog` (size chart table + image), `PincodeChecker`, `Gallery`, `QuantityStepper`, `CartDrawer`, `Rating`⚑, `Breadcrumbs`, `EmptyState`, `Pagination`, `FilterSidebar` (Sheet on mobile; size/color chips).
@@ -916,6 +923,14 @@ Test DB: the dev Supabase project from `.env` is disposable (`pnpm db:reset` wit
 | D18 | 2026-12-29 | Invoice/credit-note numbers per Indian FY via `document_sequences` row lock, ≤ 16 chars | GST invoice rules; gap-free |
 | D19 | 2026-12-29 | Returns & exchanges as optional module (`returns`) in P07 | Size exchanges are core to fashion in India |
 | D20 | 2026-12-29 | Shared Code Catalog (§19) + rule of two | Avoid duplicate helpers; cheap discovery for AI |
+| D21 | 2026-12-29 | Next.js 16 with **Cache Components** (template default) | Static shell + streaming fits storefront; P04 caches with `'use cache'` + `cacheTag` |
+| D22 | 2026-12-29 | shadcn 4: `cn` package instead of clsx + tailwind-merge; `field` instead of `form` | Current shadcn output; `cn` is shadcn's own package |
+| D23 | 2026-12-29 | Brand accent is `--brand-accent`, not shadcn `--accent` | `--accent` colors every menu/hover surface |
+| D24 | 2026-12-29 | Env rules split into pure `env-schema.ts` + `env.ts`; checked in `instrumentation.ts` | Testable; fails at server start |
+| D25 | 2026-12-29 | `site.logo.showName`; SEO titles and logo alt derive from `site.name` | Rename without touching other keys or files |
+| D26 | 2026-12-29 | `invoicePrefix` limited to 2 chars | Credit note `<prefix>C/YY-YY/000000` must be ≤ 16 |
+| D27 | 2026-12-29 | Implementation specs in `docs/specs/` | Future agents find what is built without reading the code |
+| D28 | 2026-12-29 | `agentRules` / `agentUpgrade` off in `next.config.ts` | Tooling must not rewrite `AGENTS.md` |
 
 ---
 
@@ -976,12 +991,15 @@ Pure functions, no DB. `engine.ts` exports `resolveTaxClass(product, config)`, `
 | `lib/utils.ts` | `cn`, `slugify`, `absoluteUrl` | classNames, slugs, absolute links | 00 |
 | `lib/money.ts` | `formatMoney`, `toMinor`, `fromMinor`, `percentOff` | All money display/convert; MRP % off | 00 |
 | `lib/datetime.ts` | `formatDate`, `formatDateTime`, `formatRelative`, `startOfDayInTz`, `financialYear`, `addDaysInTz` | All date display & IST day math | 00 |
-| `lib/color.ts` | `hexToCssColor` | Theme CSS vars | 00 |
+| `lib/color.ts` | `buildThemeCss`, `luminance`, `readableTextColor` | Theme CSS vars, contrast | 00 |
 | `lib/india/states.ts` | `INDIAN_STATES`, `getStateByGstCode` | State selects, place of supply | 00 |
 | `lib/india/validators.ts` | `pincodeSchema`, `indianMobileSchema`, `gstinSchema`, `normalizeMobile` | Address/phone/GSTIN validation | 00 |
 | `lib/india/words.ts` | `amountInWordsINR` | Invoices | 00 |
-| `lib/validation.ts` | `emailSchema`, `uuidSchema`, `moneyInputSchema` (₹ string → paise), `paginationSchema`, `addressSchema` | Shared Zod schemas — never redefine | 00, 02 |
+| `lib/validation.ts` | `emailSchema`, `uuidSchema`, `moneyInputSchema` (₹ string → paise), `paginationSchema`, `addressSchema` (P02) | Shared Zod schemas — never redefine | 00, 02 |
 | `lib/logger.ts` | `logger` | Logging | 00 |
+| `config/features.ts` | `isEnabled`, `requireFeature`, `FeatureGate` | Feature flags | 00 |
+| `core/errors.ts` | `AppError`, `NotFoundError`, `ForbiddenError`, `UnauthorizedError`, `ValidationError`, `ConflictError`, `OutOfStockError` | Errors thrown by services | 00 |
+| `core/types.ts` | `ActionResult`, `Paginated`, `Role`, `NavItem`, `OrderAddress` | Shared domain types | 00 |
 | `lib/action.ts` 🔒 | `defineAction`, `ActionResult` | Every mutation | 02 |
 | `lib/list-params.ts` | `parseListParams` | URL list state (search/sort/page) | 03 |
 | `lib/db-helpers.ts` 🔒 | `paginate`, `nextDocumentNumber(tx, kind, date)`, `decrementIfAvailable` | Pagination, FY sequences, conditional stock/usage updates | 03, 06 |
@@ -1019,4 +1037,4 @@ Pure functions, no DB. `engine.ts` exports `resolveTaxClass(product, config)`, `
 
 **Email building blocks — `src/emails/components/`:** `EmailLayout`, `EmailButton`, `OrderItemsTable`, `AddressBlock` (P01, P06).
 
-**Test helpers — `tests/helpers/`:** `withConfig(overrides)` (config override), `db.ts` (test DB + `resetDb`), `factories.ts` (`createProduct`, `createVariant`, `createUser`, `createOrder`), `contracts/*` suites (P00–P06).
+**Test helpers — `tests/helpers/`:** `makeConfig(overrides)` / `withConfig(overrides, load)` in `config.ts` (P00), `db.ts` (test DB + `resetDb`), `factories.ts` (`createProduct`, `createVariant`, `createUser`, `createOrder`), `contracts/*` suites (P01–P06).

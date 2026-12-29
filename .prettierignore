@@ -1,0 +1,11 @@
+.next
+node_modules
+pnpm-lock.yaml
+next-env.d.ts
+coverage
+drizzle
+# Hand-formatted docs
+*.md
+.github/skills
+# shadcn-generated primitives
+src/components/ui

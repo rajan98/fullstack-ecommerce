@@ -9,7 +9,7 @@ description: "Workflow for implementing a ShopNest phase from docs/phases/. Use 
 1. `AGENTS.md` (always).
 2. `docs/phases/README.md` → confirm dependencies are `done`. If not, stop and tell the user.
 3. The phase file `docs/phases/phase-NN-*.md` (read fully, incl. **Implementation notes** of previous phases it depends on if relevant).
-4. Only the `specs.md` sections listed in the phase header (search `## §N`).
+4. Only the `specs.md` sections listed in the phase header (search `## §N`), plus the relevant `docs/specs/*.md` (what is already built).
 5. Skills listed in the phase header, when you reach a task that needs them.
 
 Do **not** read the whole repo. Use search for specific symbols.
@@ -40,7 +40,8 @@ Do **not** read the whole repo. Use search for specific symbols.
 5. `AGENTS.md`: §2 status (current/last/next), §3 new commands, §4/§6 new locations, §9 one changelog line (keep last 15).
 6. `specs.md`: sections touched by the phase reflect reality; §19 lists every shared item created.
 7. If you created a reusable pattern, update the matching skill in `.github/skills/`.
-8. Summarize to the user: what was built, deviations, anything they must do manually (env vars, dashboard settings).
+8. Create/update `docs/specs/<area>.md` (where things are, how to, gotchas) and list it in `docs/specs/README.md`.
+9. Summarize to the user: what was built, deviations, anything they must do manually (env vars, dashboard settings).
 
 ## Resuming a partially done phase
 Read the phase file's ticked criteria and Implementation notes, run the quality commands, then continue with the first unfinished task.

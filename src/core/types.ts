@@ -1,0 +1,29 @@
+/** Shared domain types used across modules. */
+
+/** Result returned by every server action (specs §9). */
+export type ActionResult<T> =
+  { ok: true; data: T } | { ok: false; error: string; fieldErrors?: Record<string, string[]> };
+
+/** One page of a list query. */
+export type Paginated<T> = { items: T[]; total: number; page: number; pageSize: number };
+
+/** User roles (specs §10). */
+export type Role = 'customer' | 'staff' | 'admin';
+
+/** A navigation link; icon is a lucide icon name, roles restrict visibility. */
+export type NavItem = { label: string; href: string; icon?: string; roles?: Role[] };
+
+/** Address snapshot stored on an order (specs §7.2). */
+export type OrderAddress = {
+  fullName: string;
+  phone: string;
+  line1: string;
+  line2?: string;
+  landmark?: string;
+  city: string;
+  /** GST state code, e.g. "29". */
+  stateCode: string;
+  postalCode: string;
+  country: string;
+  gstin?: string;
+};

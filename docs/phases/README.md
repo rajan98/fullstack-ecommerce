@@ -7,7 +7,7 @@
 
 | # | Phase | Status | Depends on | Spec sections |
 |---|-------|--------|------------|---------------|
-| 00 | [Foundation, config, India localization & shared toolkit](phase-00-foundation.md) | not-started | — | §2, §3, §5, §13, §18.1–2, §19 |
+| 00 | [Foundation, config, India localization & shared toolkit](phase-00-foundation.md) | done | — | §2, §3, §5, §13, §18.1–2, §19 |
 | 01 | [Database & provider adapters (storage, email)](phase-01-data-and-adapters.md) | not-started | 00 | §4, §6, §7 |
 | 02 | [Authentication, accounts & shared form kit](phase-02-auth-accounts.md) | not-started | 01 | §9, §10, §18.2 |
 | 03 | [Admin panel & fashion catalog management](phase-03-admin-catalog.md) | not-started | 02 | §3, §7, §13, §14 |

@@ -1,0 +1,19 @@
+# Implementation Specs
+
+> **For AI agents:** these describe **what is actually built** and how to extend it.
+> [../../specs.md](../../specs.md) is the design (what should exist); [../phases/](../phases/README.md) is the plan and status.
+> Read the file for the area you touch before writing code.
+
+| Spec | Covers | Built in |
+|------|--------|----------|
+| [foundation.md](foundation.md) | Project setup, config, env, feature flags, theme, layout, shared helpers, testing, Next 16 gotchas | Phase 00 |
+
+## Writing a spec
+
+Each phase adds or updates one file per area (e.g. `data-and-adapters.md`, `auth.md`). Keep it short:
+
+1. **Where things are** — path → purpose table.
+2. **How to** — the common changes, as short steps or snippets.
+3. **Gotchas** — anything that surprised you or would break silently.
+
+Add the file to the table above.

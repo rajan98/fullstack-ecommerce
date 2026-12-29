@@ -9,7 +9,7 @@ Single source of truth for branding and store behavior. Spec: `specs.md` §3. Se
 
 ## Rebrand (no code changes)
 1. Replace files in `public/brand/` (`logo.svg`, `logo-dark.svg`, `favicon.ico`, `og-image.png`) or point `site.logo.*` to new paths.
-2. Edit `site.config.ts`: `site.name`, `tagline`, `description`, `logo.width/height`, `theme.colors`, `theme.font` (key from `src/config/fonts.ts`), `contact`, `social`, `seo.titleTemplate`.
+2. Edit `site.config.ts`: `site.name`, `tagline`, `description`, `logo.width/height/showName`, `theme.colors`, `theme.font` (key from `src/config/fonts.ts`), `contact`, `social`. Page titles and logo alt follow `site.name` (override with `seo.titleTemplate` if needed).
 3. `pnpm dev` → verify header, footer, page title, emails (console adapter writes to `.emails/`).
 
 ## Common changes
@@ -24,7 +24,7 @@ Single source of truth for branding and store behavior. Spec: `specs.md` §3. Se
 | Shipping methods / free shipping | `shipping.methods[]` (`amount`, optional `freeOver`), `shipping.countries` |
 | Enable Shiprocket | `providers.shipping: 'shiprocket'` + env + `shipping.shiprocket.*`; optional `shipping.rates: 'provider'` |
 | Turn Razorpay / COD on or off | `payments.razorpay.enabled`, `payments.cod.enabled` (+ COD `fee`, `minOrderValue`, `maxOrderValue`) |
-| Order / invoice prefix | `commerce.orderNumberPrefix`, `commerce.invoicePrefix` (invoice no. must stay ≤ 16 chars) |
+| Order / invoice prefix | `commerce.orderNumberPrefix`, `commerce.invoicePrefix` (max 2 chars — GST invoice numbers must stay ≤ 16) |
 | Returns window | `featureOptions.returns.windowDays` |
 | Legal / grievance officer | `legal.*` |
 | Turn a feature on/off | `features.<flag>` |

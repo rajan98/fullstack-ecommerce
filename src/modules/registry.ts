@@ -1,0 +1,33 @@
+/** Module manifests; admin and account navigation is built from here (specs §5.1). */
+import { isEnabled } from '@/config/features';
+import type { FeatureFlag } from '@/config';
+import type { NavItem, Role } from '@/core/types';
+
+export type ModuleManifest = {
+  id: string;
+  /** Omit for core modules. */
+  feature?: FeatureFlag;
+  adminNav?: NavItem[];
+  accountNav?: NavItem[];
+};
+
+/** All modules; add each new module's manifest here. */
+export const modules: ModuleManifest[] = [];
+
+const STAFF_ROLES: Role[] = ['staff', 'admin'];
+
+function enabled(manifests: ModuleManifest[]) {
+  return manifests.filter((m) => !m.feature || isEnabled(m.feature));
+}
+
+/** Admin sidebar items visible to a role (items default to staff and admin). */
+export function getAdminNav(role: Role, manifests = modules): NavItem[] {
+  return enabled(manifests)
+    .flatMap((m) => m.adminNav ?? [])
+    .filter((item) => (item.roles ?? STAFF_ROLES).includes(role));
+}
+
+/** Customer account menu items from enabled modules. */
+export function getAccountNav(manifests = modules): NavItem[] {
+  return enabled(manifests).flatMap((m) => m.accountNav ?? []);
+}

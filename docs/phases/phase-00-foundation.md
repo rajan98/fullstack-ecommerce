@@ -2,7 +2,9 @@
 
 | Status | Depends on | Skills | Spec sections |
 |--------|------------|--------|---------------|
-| not-started | — | `implement-phase`, `site-config`, `shared-code` | §2, §3, §5, §13, §18.1–§18.2, §19 |
+| done | — | `implement-phase`, `site-config`, `shared-code` | §2, §3, §5, §13, §18.1–§18.2, §19 |
+
+> What was built and how to extend it: [../specs/foundation.md](../specs/foundation.md)
 
 ## Goal
 
@@ -76,16 +78,16 @@ Create: `site.config.ts`, `.env.example`, `.nvmrc`, `.prettierrc`, `vitest.confi
 
 ## Acceptance criteria
 
-- [ ] `pnpm dev` shows branded home with header/footer from config.
-- [ ] Changing `site.name`, `logo`, `theme.colors.primary`, `theme.font` in `site.config.ts` updates title, header, footer, buttons, font — no other file edits.
-- [ ] Invalid `site.config.ts` fails `pnpm build` with a clear message naming the bad key.
-- [ ] Missing provider env var fails at startup only when that provider is selected.
-- [ ] ESLint errors when importing `@supabase/supabase-js` outside `src/adapters/`.
-- [ ] Dark mode toggle works when `theme.darkMode: true`; hidden when false.
-- [ ] `pnpm lint && pnpm typecheck && pnpm test && pnpm build` pass; CI green.
-- [ ] No hardcoded store name/colors/currency/timezone anywhere (`grep -ri shopnest src` only hits nothing or comments).
-- [ ] Money renders as `₹1,23,456.00`; dates render in IST regardless of server TZ (test with `TZ=UTC`).
-- [ ] Every Phase-00 shared file has a header comment and is listed in specs §19.
+- [x] `pnpm dev` shows branded home with header/footer from config.
+- [x] Changing `site.name`, `logo`, `theme.colors.primary`, `theme.font` in `site.config.ts` updates title, header, footer, buttons, font — no other file edits.
+- [x] Invalid `site.config.ts` fails `pnpm build` with a clear message naming the bad key.
+- [x] Missing provider env var fails at startup only when that provider is selected.
+- [x] ESLint errors when importing `@supabase/supabase-js` outside `src/adapters/`.
+- [x] Dark mode toggle works when `theme.darkMode: true`; hidden when false.
+- [ ] `pnpm lint && pnpm typecheck && pnpm test && pnpm build` pass; CI green. *(all pass locally; CI runs on first push)*
+- [x] No hardcoded store name/colors/currency/timezone anywhere (`grep -ri shopnest src` only hits nothing or comments).
+- [x] Money renders as `₹1,23,456.00`; dates render in IST regardless of server TZ (test with `TZ=UTC`).
+- [x] Every Phase-00 shared file has a header comment and is listed in specs §19.
 
 ## Tests
 
@@ -107,4 +109,15 @@ run lint/typecheck/test after each task, then complete the doc updates listed in
 
 ## Implementation notes
 
-_(implementer fills in)_
+Deviations (details in specs §17 D21–D28):
+- Next 16.5 + Cache Components; footer year uses a `'use cache'` component.
+- shadcn 4: `cn` package (no clsx/tailwind-merge); `field` instead of `form`.
+- Theme accent is `--brand-accent`; `lib/color.ts` exports `buildThemeCss` (Tailwind 4 takes hex directly, no conversion).
+- `env-schema.ts` + `env.ts` + `instrumentation.ts`; added `site.logo.showName`; `invoicePrefix` ≤ 2 chars.
+- `vitest.config.mts`; `jsdom@27` (31 needs Node ≥ 22.22); `ThemeProvider.tsx` wrapper silences a React 19 script warning.
+- lucide 1.x has no brand icons → footer social links are text.
+
+Follow-ups:
+- Header search/account/cart buttons are placeholders (P04/P02/P05).
+- Footer links to `/products`, `/categories/*`, `/orders/lookup`, `/pages/returns` 404 until P04/P07/P10.
+- ESLint 10 works but `eslint-config-next` plugins declare peer `eslint ≤ 9` (warnings on install).
