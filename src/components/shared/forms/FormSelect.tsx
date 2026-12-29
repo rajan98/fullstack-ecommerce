@@ -16,19 +16,39 @@ import { FormField, type BaseFieldProps } from './FormField';
 
 export type SelectOption = { value: string; label: string };
 
+/** Radix Select can't use "" as an item value, so the empty choice is mapped to this. */
+const EMPTY = '__empty__';
+
 export function FormSelect<T extends FieldValues>({
   options,
   placeholder,
+  emptyLabel,
+  onValueChange,
   ...fieldProps
-}: BaseFieldProps<T> & { options: SelectOption[]; placeholder?: string }) {
+}: BaseFieldProps<T> & {
+  options: SelectOption[];
+  placeholder?: string;
+  /** Adds a choice that stores "". */
+  emptyLabel?: string;
+  /** Runs after the user picks a value (e.g. to prefill other fields). */
+  onValueChange?: (value: string) => void;
+}) {
   return (
     <FormField {...fieldProps}>
       {({ value, onChange, onBlur, ref, id, ...aria }) => (
-        <Select value={value ?? ''} onValueChange={onChange}>
+        <Select
+          value={value === '' && emptyLabel ? EMPTY : (value ?? '')}
+          onValueChange={(next) => {
+            const chosen = next === EMPTY ? '' : next;
+            onChange(chosen);
+            onValueChange?.(chosen);
+          }}
+        >
           <SelectTrigger id={id} ref={ref} onBlur={onBlur} className="w-full" {...aria}>
             <SelectValue placeholder={placeholder} />
           </SelectTrigger>
           <SelectContent>
+            {emptyLabel && <SelectItem value={EMPTY}>{emptyLabel}</SelectItem>}
             {options.map((option) => (
               <SelectItem key={option.value} value={option.value}>
                 {option.label}

@@ -37,10 +37,16 @@ function placeholderImage(name: string, color: string, swatch: string): Promise<
 async function seedCategories(): Promise<Map<string, string>> {
   const ids = new Map<string, string>();
 
-  async function upsert(name: string, slug: string, position: number, parentId?: string) {
+  async function upsert(
+    name: string,
+    slug: string,
+    position: number,
+    productType: string,
+    parentId?: string,
+  ) {
     await db
       .insert(categories)
-      .values({ name, slug, position, parentId })
+      .values({ name, slug, position, parentId, productType })
       .onConflictDoNothing({ target: categories.slug });
     const [row] = await db
       .select({ id: categories.id })
@@ -51,9 +57,10 @@ async function seedCategories(): Promise<Map<string, string>> {
   }
 
   for (const [position, root] of categoryTree.entries()) {
-    const parentId = await upsert(root.name, root.slug, position);
+    const parentId = await upsert(root.name, root.slug, position, root.productType);
     for (const [childPosition, child] of root.children.entries()) {
-      await upsert(child, `${root.slug}-${slugify(child)}`, childPosition, parentId);
+      const slug = `${root.slug}-${slugify(child)}`;
+      await upsert(child, slug, childPosition, root.productType, parentId);
     }
   }
   return ids;

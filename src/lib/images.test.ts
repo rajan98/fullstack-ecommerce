@@ -1,6 +1,7 @@
 import sharp from 'sharp';
 import { describe, expect, it } from 'vitest';
-import { MAX_IMAGE_BYTES, processImageUpload } from './images';
+import { processImageUpload } from './images';
+import { MAX_IMAGE_BYTES } from './validation';
 
 const png = (width: number, height: number) =>
   sharp({ create: { width, height, channels: 3, background: '#336699' } })

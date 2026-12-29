@@ -2,9 +2,9 @@
 import { Suspense } from 'react';
 import { Footer } from '@/components/layout/Footer';
 import { Header } from '@/components/layout/Header';
+import { SideNav } from '@/components/layout/SideNav';
 import { Skeleton } from '@/components/ui/skeleton';
 import { requireUser } from '@/modules/auth/session';
-import { AccountNav } from '@/modules/customers/components/AccountNav';
 import { getAccountNav } from '@/modules/registry';
 
 async function RequireUser({ children }: { children: React.ReactNode }) {
@@ -18,7 +18,12 @@ export default function AccountLayout({ children }: LayoutProps<'/account'>) {
       <Header />
       <main className="mx-auto grid w-full max-w-7xl flex-1 content-start gap-6 px-4 py-8 md:grid-cols-[14rem_1fr]">
         <Suspense>
-          <AccountNav items={getAccountNav()} />
+          <SideNav
+            items={getAccountNav()}
+            label="Account"
+            root="/account"
+            className="flex-row overflow-x-auto md:flex-col"
+          />
         </Suspense>
         <div className="min-w-0 space-y-6">
           <Suspense fallback={<Skeleton className="h-64" aria-label="Loading" />}>

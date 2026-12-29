@@ -2,7 +2,9 @@
 import { isEnabled } from '@/config/features';
 import type { FeatureFlag } from '@/config';
 import type { NavItem, Role } from '@/core/types';
+import { adminModule } from './admin/module';
 import { authModule } from './auth/module';
+import { catalogModule } from './catalog/module';
 import { customersModule } from './customers/module';
 
 export type ModuleManifest = {
@@ -14,7 +16,7 @@ export type ModuleManifest = {
 };
 
 /** All modules; add each new module's manifest here. */
-export const modules: ModuleManifest[] = [customersModule, authModule];
+export const modules: ModuleManifest[] = [adminModule, catalogModule, customersModule, authModule];
 
 const STAFF_ROLES: Role[] = ['staff', 'admin'];
 

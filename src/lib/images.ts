@@ -2,10 +2,10 @@
 import 'server-only';
 import sharp from 'sharp';
 import { ValidationError } from '@/core/errors';
+import { MAX_IMAGE_BYTES } from './validation';
 
 const ALLOWED_TYPES = ['image/jpeg', 'image/png', 'image/webp', 'image/avif'];
 const ALLOWED_FORMATS = ['jpeg', 'png', 'webp', 'heif']; // sharp reports AVIF as heif
-export const MAX_IMAGE_BYTES = 5 * 1024 * 1024;
 const MAX_DIMENSION = 2000;
 
 /** Check type, size and content, then re-encode (strips EXIF) to WebP, max 2000px. */

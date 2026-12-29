@@ -1,11 +1,27 @@
 /** Demo fashion catalog used by `pnpm db:seed`. Prices are in paise (GST-inclusive). */
 
+/** `productType` is the default for new products in the category and its subcategories. */
 export const categoryTree = [
-  { name: 'Men', slug: 'men', children: ['T-Shirts', 'Shirts', 'Jeans'] },
-  { name: 'Women', slug: 'women', children: ['Kurtas', 'Tops', 'Dresses'] },
-  { name: 'Kids', slug: 'kids', children: ['T-Shirts'] },
-  { name: 'Footwear', slug: 'footwear', children: ['Sneakers', 'Formal Shoes', 'Sandals'] },
-  { name: 'Accessories', slug: 'accessories', children: ['Bags', 'Belts'] },
+  { name: 'Men', slug: 'men', productType: 'apparel', children: ['T-Shirts', 'Shirts', 'Jeans'] },
+  {
+    name: 'Women',
+    slug: 'women',
+    productType: 'apparel',
+    children: ['Kurtas', 'Tops', 'Dresses'],
+  },
+  { name: 'Kids', slug: 'kids', productType: 'apparel', children: ['T-Shirts'] },
+  {
+    name: 'Footwear',
+    slug: 'footwear',
+    productType: 'footwear',
+    children: ['Sneakers', 'Formal Shoes', 'Sandals'],
+  },
+  {
+    name: 'Accessories',
+    slug: 'accessories',
+    productType: 'accessories',
+    children: ['Bags', 'Belts'],
+  },
 ];
 
 export const sizeChartData = [

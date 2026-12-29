@@ -16,9 +16,9 @@ ShopNest — modular, white-label e-commerce app. Next.js (App Router) + React +
 
 | Item | Value |
 |------|-------|
-| Current phase | **Phase 03 not started** |
-| Last completed phase | 02 — Auth & accounts (2026-12-29) · [docs/specs/auth-and-accounts.md](docs/specs/auth-and-accounts.md) |
-| Next action | Implement [Phase 03](docs/phases/phase-03-admin-catalog.md) using skill `implement-phase` |
+| Current phase | **Phase 04 not started** |
+| Last completed phase | 03 — Admin & catalog (2026-12-29) · [docs/specs/admin-and-catalog.md](docs/specs/admin-and-catalog.md) |
+| Next action | Implement [Phase 04](docs/phases/phase-04-storefront.md) using skill `implement-phase` |
 
 Razorpay is **disabled** (no credentials yet; build it in P06, keep it off). Email provider is `console`.
 
@@ -102,7 +102,8 @@ Without `.env`, run the UI with `SKIP_ENV_VALIDATION=1`. Next.js docs for the in
 | Add/toggle an optional feature | skill `add-feature-module` · specs §5 |
 | Add a storage/payment/email/shipping provider | skill `add-provider-adapter` · specs §6 |
 | Change the DB schema | skill `db-schema-change` · specs §7 |
-| Add an admin list/form page | skill `admin-crud` · specs §13 |
+| Add an admin list/form page | skill `admin-crud` · specs §13 · [docs/specs/admin-and-catalog.md](docs/specs/admin-and-catalog.md) |
+| Products, variants, stock rules | [docs/specs/admin-and-catalog.md](docs/specs/admin-and-catalog.md) · `src/modules/catalog/` |
 | Find a route | specs §8 |
 | Write a server action | specs §9 · `src/lib/action.ts` |
 | Auth, roles, protected pages, forms | specs §10 · [docs/specs/auth-and-accounts.md](docs/specs/auth-and-accounts.md) |
@@ -140,6 +141,7 @@ Without `.env`, run the UI with `SKIP_ENV_VALIDATION=1`. Next.js docs for the in
 
 | Date | Phase | Change |
 |------|-------|--------|
+| 2026-12-29 | 03 | Admin shell + shared admin kit (DataTable, ImageUploader…), categories, size charts, products with Color × Size variants, inventory adjustments; `react-markdown` |
 | 2026-12-29 | 02 | Better Auth + roles, auth pages, account (profile, addresses, security), `defineAction`, shared form kit, `create-admin` |
 | 2026-12-29 | 01 | Drizzle catalog schema + migrations, storage (Supabase/local) & email (console/Resend) adapters, seed/setup/doctor/reset, `/api/health`; Razorpay off |
 | 2026-12-29 | 00 | Foundation built: Next 16 + Cache Components, `site.config.ts` + validation, env checks, India toolkit, theme/shell, CI; new `docs/specs/` |

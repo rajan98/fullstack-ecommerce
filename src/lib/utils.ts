@@ -15,6 +15,12 @@ export function slugify(input: string): string {
     .replace(/^-+|-+$/g, '');
 }
 
+/** Label for a config key: "upperMaterial" → "Upper material". */
+export function humanize(key: string): string {
+  const words = key.replace(/([a-z0-9])([A-Z])/g, '$1 $2').replace(/[-_]+/g, ' ');
+  return words.charAt(0).toUpperCase() + words.slice(1).toLowerCase();
+}
+
 /** Full URL on this site, for emails, OAuth callbacks and SEO. */
 export function absoluteUrl(path = '/'): string {
   return new URL(path, config.site.url).toString();

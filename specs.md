@@ -853,7 +853,7 @@ stateDiagram-v2
 - **Fonts:** `src/config/fonts.ts` maps keys (`inter`, `poppins`, `manrope`, `dm-sans`) to `next/font/google` instances (next/font needs static calls).
 - **Breakpoints:** mobile-first; product grid 2 cols (mobile) → 3 (md) → 4 (lg).
 - **Storefront components:** `Header` (logo, gender/category nav, search, account, wishlist⚑, cart badge), `MobileNav` (Sheet), `Footer` (incl. legal: business name, grievance officer), `ProductCard` (image swaps to 2nd image on hover, color dots, MRP strike + % off), `ProductGrid`, `Price` (selling price, MRP strikethrough, `% off`, "Inclusive of all taxes" when `pricesIncludeTax`), `ColorSwatches`, `SizeSelector` (buttons; out-of-stock sizes struck through; "Only N left"), `SizeGuideDialog` (size chart table + image), `PincodeChecker`, `Gallery`, `QuantityStepper`, `CartDrawer`, `Rating`⚑, `Breadcrumbs`, `EmptyState`, `Pagination`, `FilterSidebar` (Sheet on mobile; size/color chips).
-- **Admin components:** `AdminShell` (sidebar from registry, topbar), `PageHeader`, `DataTable` (server-driven search/sort/pagination via URL), `FormSection`, `ImageUploader` (drag-reorder, assign color), `VariantMatrix` (Color × Size grid for price/stock/SKU), `ConfirmDialog`, `StatusBadge`, `KpiCard`, `Chart`.
+- **Admin components:** `AdminShell` (sidebar from registry, topbar, mobile sheet), `PageHeader`, `DataTable` (server-driven search/filters/sort/pagination via URL, bulk selection), `FormSection`, `ImageUploader` (drag/arrow reorder, alt text, color tag; stores keys), `ConfirmDialog`, `StatusBadge`, `KpiCard`, `Chart` (P11). Catalog-specific: `VariantEditor` (Color × Size stock matrix + variant table), `SizeChartEditor`.
 - **Documents:** printable `InvoiceDocument` / `CreditNoteDocument` / `PackingSlip` (A4, `@media print`), shared by admin and customer views.
 - **Formatting:** money only via `formatMoney` (₹, Indian digit grouping); dates only via `formatDate`/`formatDateTime` (IST, e.g. `29 Dec 2026, 4:30 pm`).
 - **States:** every data view has loading (skeleton), empty, and error states. Toasts (sonner) for action results.
@@ -864,7 +864,7 @@ stateDiagram-v2
 ## §14 Caching & Performance
 
 - Cache tags defined only in `src/lib/cache-tags.ts`: `catalog`, `product:<id>`, `category:<id>`, `size-chart:<id>`, `banners`, `pages`, `page:<slug>`.
-- Storefront reads are cached with tags (use the caching API of the installed Next.js version); every admin mutation revalidates the matching tags in the action.
+- Storefront reads are cached with tags (use the caching API of the installed Next.js version); every admin mutation expires the matching tags in the action (`updateTag`, which also refreshes the admin page). Catalog mutations always expire `catalog`.
 - Cart, checkout, account, admin: dynamic, uncached.
 - Images: `next/image` with `remotePatterns` from the active storage adapter's `publicHost`; uploads converted to WebP via `sharp`, max 2000px.
 - Targets: Lighthouse ≥ 90 (performance, a11y, SEO) on home, PLP, PDP.
@@ -948,6 +948,11 @@ Test DB: the dev Supabase project from `.env` is disposable (`pnpm db:reset` wit
 | D39 | 2026-12-29 | `useActionForm`, `SubmitButton`, `ConfirmDialog` built in P02 | Account forms needed them first; P03 reuses |
 | D40 | 2026-12-29 | `getSession` awaits `connection()`; account pages have their own Suspense | Partial prefetching forbids DB work and needs per-page boundaries |
 | D41 | 2026-12-29 | Schema generated with `npx auth` (`@better-auth/cli` is deprecated) | Supported tool |
+| D42 | 2026-12-29 | Existing variant stock changes only via inventory adjustments | Stale product forms can't overwrite stock sold meanwhile; every change has a reason |
+| D43 | 2026-12-29 | "Sold" = stock movement with an order `reference` | Blocks deleting ordered products before the orders tables exist |
+| D44 | 2026-12-29 | `serverActions.bodySizeLimit: '6mb'` | Image uploads (≤5 MB) go through actions |
+| D45 | 2026-12-29 | Duplicated products share image files | No copy step; files are deleted only when unreferenced |
+| D46 | 2026-12-29 | `react-markdown` + `rehype-sanitize` for descriptions | Safe rendering without raw HTML; reused by CMS pages |
 
 ---
 
@@ -1005,27 +1010,27 @@ Pure functions, no DB. `engine.ts` exports `resolveTaxClass(product, config)`, `
 
 | Path | Exports | Use for | Phase |
 |------|---------|---------|-------|
-| `lib/utils.ts` | `cn`, `slugify`, `absoluteUrl` | classNames, slugs, absolute links | 00 |
+| `lib/utils.ts` | `cn`, `slugify`, `humanize`, `absoluteUrl` | classNames, slugs, labels from keys, absolute links | 00, 03 |
 | `lib/money.ts` | `formatMoney`, `toMinor`, `fromMinor`, `percentOff` | All money display/convert; MRP % off | 00 |
 | `lib/datetime.ts` | `formatDate`, `formatDateTime`, `formatRelative`, `startOfDayInTz`, `financialYear`, `addDaysInTz` | All date display & IST day math | 00 |
 | `lib/color.ts` | `buildThemeCss`, `luminance`, `readableTextColor` | Theme CSS vars, contrast | 00 |
 | `lib/india/states.ts` | `INDIAN_STATES`, `getStateByGstCode` | State selects, place of supply | 00 |
 | `lib/india/validators.ts` | `pincodeSchema`, `indianMobileSchema`, `gstinSchema`, `normalizeMobile` | Address/phone/GSTIN validation | 00 |
 | `lib/india/words.ts` | `amountInWordsINR` | Invoices | 00 |
-| `lib/validation.ts` | `emailSchema`, `uuidSchema`, `moneyInputSchema` (₹ string → paise), `paginationSchema`, `phoneSchema`, `optionalPhoneSchema`, `optionalGstinSchema`, `addressSchema` | Shared Zod schemas — never redefine | 00, 02 |
+| `lib/validation.ts` | `emailSchema`, `uuidSchema`, `moneyInputSchema` (₹ string → paise), `paginationSchema`, `phoneSchema`, `optionalPhoneSchema`, `optionalGstinSchema`, `addressSchema`, `MAX_IMAGE_BYTES` | Shared Zod schemas and upload limit — never redefine | 00, 02, 03 |
 | `lib/logger.ts` | `logger` | Logging | 00 |
 | `config/features.ts` | `isEnabled`, `requireFeature`, `FeatureGate` | Feature flags | 00 |
 | `core/errors.ts` | `AppError`, `NotFoundError`, `ForbiddenError`, `UnauthorizedError`, `ValidationError`, `ConflictError`, `OutOfStockError` | Errors thrown by services | 00 |
 | `core/types.ts` | `ActionResult`, `Paginated`, `Role`, `NavItem`, `OrderAddress` | Shared domain types | 00 |
 | `lib/action.ts` 🔒 | `defineAction` | Every mutation | 02 |
 | `lib/auth-client.ts` | `authClient` | Client-side auth calls | 02 |
-| `modules/auth/session.ts` 🔒 | `getSession`, `requireUser`, `requireRole` | Protecting pages | 02 |
+| `modules/auth/session.ts` 🔒 | `getSession`, `requireUser`, `requireRole`, `requireStaff` | Protecting pages | 02, 03 |
 | `modules/auth/roles.ts`, `next-path.ts` | `hasRole`, `safeNextPath`, `signInPath` | Role checks, safe redirects | 02 |
-| `lib/list-params.ts` | `parseListParams` | URL list state (search/sort/page) | 03 |
-| `lib/db-helpers.ts` 🔒 | `paginate`, `nextDocumentNumber(tx, kind, date)`, `decrementIfAvailable` | Pagination, FY sequences, conditional stock/usage updates | 03, 06 |
+| `lib/list-params.ts` | `parseListParams`, `firstParam` | URL list state (search/sort/page) | 03 |
+| `lib/db-helpers.ts` 🔒 | `paginate`, `contains`, `uniqueViolation`, `orNotFound`; later `nextDocumentNumber`, `decrementIfAvailable` | Pagination, safe `ilike`, duplicate-key errors, 404 on lookups; FY sequences, conditional stock/usage updates | 03, 06 |
 | `lib/cache-tags.ts` | `tags.*` | Cache tags | 03 |
 | `lib/storage-keys.ts` | `productImageKey`, `categoryImageKey`, `bannerImageKey`, `sizeChartImageKey`, `returnImageKey` | Storage keys | 01 |
-| `lib/images.ts` 🔒 | `processImageUpload`, `MAX_IMAGE_BYTES` | Validate + WebP convert uploads | 01 |
+| `lib/images.ts` 🔒 | `processImageUpload` | Validate + WebP convert uploads | 01 |
 | `db/columns.ts` | `id`, `createdAt`, `timestamps`, `money` | Table columns | 01 |
 | `adapters/storage` 🔒 | `getStorage`, `getLocalStorage` | File storage | 01 |
 | `adapters/email` 🔒 | `getEmail` | Sending email | 01 |
@@ -1039,13 +1044,15 @@ Pure functions, no DB. `engine.ts` exports `resolveTaxClass(product, config)`, `
 | `modules/checkout/pricing.ts` | `calculateTotals`, `allocateDiscount` | Cart/checkout/order totals | 06 |
 | `modules/orders/state.ts` | `canTransition`, `nextActions` | Order status UI + guards | 06 |
 | `modules/returns/state.ts` | `canTransition` | Return status | 07 |
-| `modules/catalog/variants.ts` | `generateVariants`, `resolveVariant`, `availableSizesForColor` | Admin matrix, PDP picker | 03 |
+| `modules/catalog/variants.ts` | `generateVariants`, `resolveVariant`, `availableSizesForColor`, `variantTitle`, `buildSku` | Admin matrix, PDP picker | 03 |
+| `modules/catalog/category-tree.ts` | `flattenTree`, `descendantIds`, `createsCycle` | Category menus and trees | 03 |
 
 **Hooks — `src/hooks/`**
 
 | Path | Use for | Phase |
 |------|---------|-------|
 | `useActionForm.ts` | RHF + Zod + defineAction result → field errors + toast: `useActionForm({ schema, defaultValues, action })` | 02 |
+| `useAutoSlug.ts` | Fill a slug from a name on new records | 03 |
 | `useDebounce.ts` | Search, pincode input | 04 |
 | `useUrlState.ts` | Read/update searchParams (filters, tabs) | 04 |
 
@@ -1053,9 +1060,11 @@ Pure functions, no DB. `engine.ts` exports `resolveTaxClass(product, config)`, `
 
 | Path | Components | Phase |
 |------|-----------|-------|
-| `forms/` | `FormField`, `FormInput`, `FormTextarea`, `FormSelect`, `FormCheckbox`, `MoneyInput` (₹ ↔ paise), `PhoneInput` (+91), `PincodeInput`, `StateSelect`, `GstinInput`, `AddressForm` (account + checkout + admin), `SubmitButton` | 02 |
+| `forms/` | `FormField`, `FormInput`, `FormNumberInput`, `FormTextarea`, `FormSelect` (`emptyLabel`, `onValueChange`), `FormCheckbox`, `MoneyInput` (₹ ↔ paise), `AmountInput` (bare paise input for grids), `PhoneInput` (+91), `PincodeInput`, `StateSelect`, `GstinInput`, `AddressForm` (account + checkout + admin), `SubmitButton` | 02, 03 |
 | `ConfirmDialog.tsx` | `ConfirmDialog` (destructive actions, any area) | 02 |
-| `admin/` | `PageHeader`, `DataTable`, `FormSection`, `StatusBadge`, `ImageUploader`, `KpiCard`, `DateRangePicker` | 03, 11 |
+| `Markdown.tsx` | `Markdown` (sanitized markdown: descriptions, CMS) | 03 |
+| `admin/` | `PageHeader`, `DataTable`, `useSelection`, `FormSection`, `StatusBadge`, `ImageUploader`, `KpiCard`, `AdminSkeleton`, `DateRangePicker` (P11) | 03, 11 |
+| `../layout/SideNav.tsx` | `SideNav` (icon sidebar: admin and account) | 03 |
 | `storefront/` | `ProductCard`, `ProductGrid`, `Price`, `ColorSwatches`, `SizeSelector`, `SizeGuideDialog`, `PincodeChecker`, `Rating`, `Breadcrumbs`, `Pagination`, `EmptyState`, `JsonLd` | 04 |
 | `documents/` | `InvoiceDocument`, `CreditNoteDocument`, `PackingSlip` | 07 |
 

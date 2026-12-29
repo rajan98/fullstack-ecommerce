@@ -11,6 +11,9 @@ export const emailSchema = z.string().trim().toLowerCase().pipe(z.email('Enter a
 /** Database record id. */
 export const uuidSchema = z.uuid('Invalid id');
 
+/** Largest accepted image upload (checked in the browser and on the server). */
+export const MAX_IMAGE_BYTES = 5 * 1024 * 1024;
+
 /** Money typed by a user ("₹1,299.50") converted to minor units (129950). */
 export const moneyInputSchema = z.string().transform((value, ctx) => {
   const cleaned = value.replace(/[\p{Sc},\s]/gu, '');

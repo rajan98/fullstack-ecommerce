@@ -24,6 +24,32 @@ export function FormInput<T extends FieldValues>({
   );
 }
 
+/** Number input storing a number (null when empty). */
+export function FormNumberInput<T extends FieldValues>({
+  control,
+  name,
+  label,
+  description,
+  className,
+  ...props
+}: BaseFieldProps<T> & InputProps) {
+  return (
+    <FormField {...{ control, name, label, description, className }}>
+      {({ value, onChange, ...field }) => (
+        <Input
+          {...field}
+          type="number"
+          value={value ?? ''}
+          onChange={(event) =>
+            onChange(event.target.value === '' ? null : Number(event.target.value))
+          }
+          {...props}
+        />
+      )}
+    </FormField>
+  );
+}
+
 /** Multi-line text. */
 export function FormTextarea<T extends FieldValues>({
   control,

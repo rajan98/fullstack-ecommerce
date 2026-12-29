@@ -2,7 +2,7 @@
 
 | Status | Depends on | Skills | Spec sections |
 |--------|------------|--------|---------------|
-| not-started | 02 | `implement-phase`, `admin-crud`, `shared-code` | §3 (`catalog`, `tax`), §7.2 (Catalog), §8 (Admin), §13, §14, §19 |
+| done | 02 | `implement-phase`, `admin-crud`, `shared-code` | §3 (`catalog`, `tax`), §7.2 (Catalog), §8 (Admin), §13, §14, §19 |
 
 ## Goal
 
@@ -60,15 +60,15 @@ Create: `src/app/admin/{layout,page}.tsx`, `src/app/admin/{categories,size-chart
 
 ## Acceptance criteria
 
-- [ ] Customers get 403 on `/admin`; staff and admin can access catalog pages.
-- [ ] Create category tree (with image, default product type & size chart) and products of each product type; edit, archive, delete rules enforced.
-- [ ] Choosing product type "Footwear" pre-fills UK sizes and footwear attributes; "Clothing" pre-fills XS–3XL.
-- [ ] Color(Navy, Black) × Size(S, M, L) creates 6 variants in the matrix; adding XL keeps existing variants' stock/prices.
-- [ ] MRP < price is rejected; tax class/HSN saved; size chart attached and editable.
-- [ ] Images upload to the active storage provider, reorder, color-tag, alt text required; DB stores keys only.
-- [ ] Stock adjustments create movements; low-stock filter works.
-- [ ] DataTable search/sort/pagination are URL-driven (shareable).
-- [ ] Every action uses `defineAction` with `auth: ['staff','admin']`.
+- [x] Customers get 403 on `/admin`; staff and admin can access catalog pages.
+- [x] Create category tree (with image, default product type & size chart) and products of each product type; edit, archive, delete rules enforced.
+- [x] Choosing product type "Footwear" pre-fills UK sizes and footwear attributes; "Clothing" pre-fills XS–3XL.
+- [x] Color(Navy, Black) × Size(S, M, L) creates 6 variants in the matrix; adding XL keeps existing variants' stock/prices.
+- [x] MRP < price is rejected; tax class/HSN saved; size chart attached and editable.
+- [x] Images upload to the active storage provider, reorder, color-tag, alt text required; DB stores keys only.
+- [x] Stock adjustments create movements; low-stock filter works.
+- [x] DataTable search/sort/pagination are URL-driven (shareable).
+- [x] Every action uses `defineAction` with `auth: ['staff','admin']`.
 
 ## Tests
 
@@ -88,4 +88,14 @@ Build the reusable admin components first (03.2), then categories, products, inv
 
 ## Implementation notes
 
-_(implementer fills in)_
+How-to and rules: [docs/specs/admin-and-catalog.md](../specs/admin-and-catalog.md).
+
+- `VariantMatrix` + `AttributeFields` became `VariantEditor` (matrix + per-variant table) and a section of `ProductForm`; `useActionForm` kept its P02 signature.
+- Existing variants' stock is read-only in the product form (D42); change it in Inventory.
+- Product updates carry the loaded `updatedAt`; a stale form gets a conflict instead of overwriting or deleting newer variants.
+- "Sold" (delete/remove protection) = movements with an order `reference` (D43). **P06/P07 must set `reference`.**
+- Cache: actions use `updateTag`; storefront reads in P04 should use the tags in `lib/cache-tags.ts`.
+- `serverActions.bodySizeLimit: '6mb'` for uploads (D44). New deps: `react-markdown`, `rehype-sanitize` (D46).
+- Seed now gives categories a default product type (existing seeded DBs need the UI or a reset).
+- `/account` sidebar moved to the shared `SideNav`.
+- Follow-ups: GST preview after P06 tax engine; audit log in P11.

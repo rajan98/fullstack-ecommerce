@@ -9,25 +9,38 @@ Spec: `specs.md` §8 (admin routes), §9 (actions), §10 (roles), §13 (admin co
 
 ## File layout for resource `<things>` in module `<m>`
 ```
-src/app/admin/<things>/page.tsx            list (server component)
-src/app/admin/<things>/new/page.tsx        create (renders <ThingForm />)
-src/app/admin/<things>/[id]/page.tsx       edit (loads via service, notFound() if missing)
+src/app/admin/<things>/page.tsx            list (server component, DataTable columns inline)
+src/app/admin/<things>/new/page.tsx        create (renders <ThingEditor />)
+src/app/admin/<things>/[id]/page.tsx       edit (renders <ThingEditor id={…} />)
 src/modules/<m>/schemas.ts                 thingInputSchema (Zod) — shared by form + action
 src/modules/<m>/service.ts                 listThings(params), getThing(id), create/update/deleteThing
 src/modules/<m>/actions.ts                 createThing/updateThing/deleteThing via defineAction
+src/modules/<m>/components/admin/ThingEditor.tsx    server: requireStaff, load, .catch(orNotFound)
 src/modules/<m>/components/admin/ThingForm.tsx      'use client'
-src/modules/<m>/components/admin/thing-columns.tsx  DataTable column defs
 ```
+More detail and rules: `docs/specs/admin-and-catalog.md`.
 
 ## List page
 ```tsx
-export default async function Page({ searchParams }: { searchParams: Promise<Record<string, string>> }) {
+export default function Page({ searchParams }: PageProps<'/admin/things'>) {
+  return (
+    <>
+      <PageHeader title="Things" actions={<Button asChild><Link href="/admin/things/new">New</Link></Button>} />
+      <Suspense fallback={<AdminSkeleton />}>
+        <ThingTable searchParams={searchParams} />
+      </Suspense>
+    </>
+  );
+}
+
+async function ThingTable({ searchParams }: Pick<PageProps<'/admin/things'>, 'searchParams'>) {
+  await requireStaff(); // every data component: layouts don't re-run on navigation
   const params = parseListParams(await searchParams, { sorts: ['name', 'createdAt'] });
-  const data = await thingsService.listThings(params);
-  return (<>
-    <PageHeader title="Things" actions={<Button asChild><Link href="/admin/things/new">New</Link></Button>} />
-    <DataTable columns={thingColumns} data={data} searchPlaceholder="Search things…" />
-  </>);
+  const data = await listThings(params); // service: paginate() + contains()
+  return (
+    <DataTable basePath="/admin/things" data={data} params={params} rowId={(t) => t.id}
+      columns={[{ header: 'Name', sortKey: 'name', cell: (t) => t.name }]} />
+  );
 }
 ```
 All list state lives in the URL. No client fetching.
@@ -41,19 +54,24 @@ All list state lives in the URL. No client fetching.
 ## Actions
 ```ts
 export const updateThing = defineAction(
-  { schema: thingInputSchema.extend({ id: z.string().uuid() }), auth: ['staff', 'admin'], audit: { action: 'thing.update', entityType: 'thing' } },
-  async (input, { user }) => { const t = await thingsService.updateThing(input); revalidateTag(tags.thing(t.id)); return { id: t.id }; },
+  { schema: thingUpdateSchema, auth: ['staff', 'admin'] },
+  async ({ id, ...input }) => {
+    await service.updateThing(id, input);
+    updateTag(tags.thing(id)); // also refreshes the current admin page
+    return { id };
+  },
 );
 ```
 - Roles: staff+admin for operational data; admin-only for customers, roles, coupons, refunds, settings (`specs.md` §10).
 - Deletion: `ConfirmDialog` (`components/shared/`); prefer archive when the entity is referenced by orders.
-- `audit` option exists from Phase 11 — add it to every admin mutation once available.
+- Audit logging arrives in Phase 11 — add it to every admin mutation then.
 
 ## Navigation
-Add `{ label, href, icon, roles }` to the module manifest `adminNav` in `src/modules/<m>/module.ts`. Never edit the sidebar directly.
+Add `{ label, href, icon, roles }` to the module manifest `adminNav` in `src/modules/<m>/module.ts` and the icon to `components/layout/SideNav.tsx`. Never edit the sidebar links directly.
 
 ## Checklist
-- [ ] Loading (`loading.tsx` skeleton), empty state, error toast
-- [ ] Server-side role check in action (layout check alone is not enough)
-- [ ] Cache tags revalidated for storefront-visible data
+- [ ] `<Suspense fallback={<AdminSkeleton />}>` around data, empty state, error toast
+- [ ] `requireStaff()` in every admin data component **and** staff auth on every action
+- [ ] "New" forms reset after create (Next keeps pages mounted)
+- [ ] Cache tags expired for storefront-visible data
 - [ ] Service tests for business rules

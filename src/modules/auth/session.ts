@@ -33,3 +33,9 @@ export async function requireRole(roles: Role[], nextPath?: string): Promise<Ses
   if (!hasRole(user, roles)) forbidden();
   return user;
 }
+
+/**
+ * Staff or admin. Call it in every admin page's data component: layouts are not re-run on
+ * client navigation.
+ */
+export const requireStaff = () => requireRole(['staff', 'admin']);
