@@ -14,12 +14,15 @@ import {
   uuid,
 } from 'drizzle-orm/pg-core';
 // Relative imports: drizzle-kit can't resolve "@/" aliases.
+import type { OrderAddress } from '../../core/types';
 import { ORDER_STATUSES, PAYMENT_STATUSES } from '../../modules/orders/state';
 import type { TaxAmounts } from '../../modules/tax/engine';
 import { createdAt, id, money, timestamps } from '../columns';
 import { user } from './auth';
 import { carts } from './cart';
 import { products, productVariants } from './catalog';
+
+export type { OrderAddress };
 
 export const orderStatus = pgEnum('order_status', ORDER_STATUSES);
 export const paymentStatus = pgEnum('payment_status', PAYMENT_STATUSES);
@@ -31,21 +34,17 @@ export const paymentRecordStatus = pgEnum('payment_record_status', [
   'partially_refunded',
 ]);
 export const documentKind = pgEnum('document_kind', ['invoice', 'credit_note']);
+export const orderEventType = pgEnum('order_event_type', [
+  'status_changed',
+  'payment',
+  'shipment',
+  'refund',
+  'return',
+  'note',
+  'email',
+]);
 
 export const orderNumberSequence = pgSequence('order_number_seq');
-
-/** Address as it was when the order was placed. */
-export type OrderAddress = {
-  fullName: string;
-  phone: string;
-  line1: string;
-  line2?: string;
-  landmark?: string;
-  city: string;
-  stateCode: string;
-  postalCode: string;
-  country: string;
-};
 
 export type OrderShippingMethod = { id: string; label: string; amount: number; etaDays?: number };
 
@@ -192,9 +191,105 @@ export const documentSequences = pgTable(
   (t) => [primaryKey({ columns: [t.kind, t.financialYear] })],
 ).enableRLS();
 
+/** Timeline of everything that happened to an order. */
+export const orderEvents = pgTable(
+  'order_events',
+  {
+    id: id(),
+    orderId: uuid('order_id')
+      .notNull()
+      .references(() => orders.id, { onDelete: 'cascade' }),
+    type: orderEventType('type').notNull(),
+    fromStatus: orderStatus('from_status'),
+    toStatus: orderStatus('to_status'),
+    message: text('message').notNull(),
+    /** User id, "customer" for a guest, or null for the system. */
+    actorId: text('actor_id'),
+    metadata: jsonb('metadata').$type<Record<string, string | number>>(),
+    // clock_timestamp() keeps the order of events written in one transaction.
+    createdAt: timestamp('created_at', { withTimezone: true })
+      .default(sql`clock_timestamp()`)
+      .notNull(),
+  },
+  (t) => [index('order_events_order_idx').on(t.orderId, t.createdAt)],
+).enableRLS();
+
+export type TrackingEvent = { at: string; status: string; location?: string; message: string };
+
+export const shipments = pgTable(
+  'shipments',
+  {
+    id: id(),
+    orderId: uuid('order_id')
+      .notNull()
+      .references(() => orders.id, { onDelete: 'cascade' }),
+    provider: text('provider').notNull(),
+    providerShipmentId: text('provider_shipment_id').notNull(),
+    providerOrderId: text('provider_order_id'),
+    carrier: text('carrier').notNull(),
+    awb: text('awb').notNull(),
+    trackingUrl: text('tracking_url'),
+    labelKey: text('label_key'),
+    /** ShipmentStatus of the shipping port. */
+    status: text('status').notNull().default('created'),
+    trackingEvents: jsonb('tracking_events').$type<TrackingEvent[]>().notNull().default([]),
+    shippedAt: timestamp('shipped_at', { withTimezone: true }),
+    deliveredAt: timestamp('delivered_at', { withTimezone: true }),
+    raw: jsonb('raw'),
+    ...timestamps,
+  },
+  (t) => [index('shipments_order_idx').on(t.orderId), index('shipments_awb_idx').on(t.awb)],
+).enableRLS();
+
+export type CreditNoteLine = {
+  /** Order item id, "shipping" or "cod". */
+  key?: string;
+  /** Units refunded by item. */
+  units?: number;
+  description: string;
+  hsnCode: string | null;
+  quantity: number;
+  rateBps: number;
+  taxableValue: number;
+  taxAmount: number;
+  cgst: number;
+  sgst: number;
+  igst: number;
+  lineTotal: number;
+};
+
+export const creditNotes = pgTable(
+  'credit_notes',
+  {
+    id: id(),
+    number: text('number').notNull().unique(),
+    orderId: uuid('order_id')
+      .notNull()
+      .references(() => orders.id, { onDelete: 'cascade' }),
+    returnRequestId: uuid('return_request_id'),
+    amount: amount('amount'),
+    taxableValue: amount('taxable_value'),
+    taxAmount: amount('tax_amount'),
+    cgst: amount('cgst'),
+    sgst: amount('sgst'),
+    igst: amount('igst'),
+    /** Reversed lines, printed on the credit note. */
+    lines: jsonb('lines').$type<CreditNoteLine[]>().notNull(),
+    reason: text('reason').notNull(),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    index('credit_notes_order_idx').on(t.orderId),
+    index('credit_notes_return_idx').on(t.returnRequestId),
+  ],
+).enableRLS();
+
 export const ordersRelations = relations(orders, ({ many }) => ({
   items: many(orderItems),
   payments: many(payments),
+  events: many(orderEvents),
+  shipments: many(shipments),
+  creditNotes: many(creditNotes),
 }));
 
 export const orderItemsRelations = relations(orderItems, ({ one }) => ({
@@ -203,4 +298,16 @@ export const orderItemsRelations = relations(orderItems, ({ one }) => ({
 
 export const paymentsRelations = relations(payments, ({ one }) => ({
   order: one(orders, { fields: [payments.orderId], references: [orders.id] }),
+}));
+
+export const orderEventsRelations = relations(orderEvents, ({ one }) => ({
+  order: one(orders, { fields: [orderEvents.orderId], references: [orders.id] }),
+}));
+
+export const shipmentsRelations = relations(shipments, ({ one }) => ({
+  order: one(orders, { fields: [shipments.orderId], references: [orders.id] }),
+}));
+
+export const creditNotesRelations = relations(creditNotes, ({ one }) => ({
+  order: one(orders, { fields: [creditNotes.orderId], references: [orders.id] }),
 }));

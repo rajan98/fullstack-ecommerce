@@ -466,7 +466,8 @@ export type CreatePaymentResult =
   | { kind: 'redirect'; url: string; providerRef: string }               // Stripe Checkout (P14)
   | { kind: 'offline'; providerRef: null };                              // COD
 export type PaymentEvent =
-  | { type: 'payment.succeeded' | 'refund.succeeded'; eventId: string; providerRef: string; paymentId: string; amount: number }
+  | { type: 'payment.succeeded'; eventId: string; providerRef: string; paymentId: string; amount: number }
+  | { type: 'refund.succeeded'; eventId: string; providerRef: string; paymentId: string; refundId: string; amount: number }
   | { type: 'payment.failed' | 'payment.expired'; eventId: string; providerRef: string; paymentId?: string }
   | { type: 'ignored'; eventId: string };
 export interface PaymentProvider {
@@ -475,7 +476,7 @@ export interface PaymentProvider {
   /** Client-flow providers (Razorpay): verify the browser callback signature. */
   verifyClientPayment?(payload: unknown): Promise<{ providerRef: string; paymentId: string }>;
   parseWebhook(request: Request): Promise<PaymentEvent>; // MUST verify signature, throw on invalid
-  refund(input: { paymentId?: string; amount: number }): Promise<{ refundRef: string }>;
+  refund(input: { paymentId?: string; amount: number; idempotencyKey: string }): Promise<{ refundRef: string }>;
 }
 ```
 
@@ -523,8 +524,9 @@ export interface ShippingProvider {
 }
 ```
 
-- **manual** (default): serviceable = valid PIN within `shipping.countries`; rates = `config.shipping.methods` (amounts before `freeOver`, which the pricing engine applies; `etaDays` of the first method gives the estimate); `createShipment` stores admin-entered carrier/AWB; `track` returns stored data; no webhook.
-- P04 ships the port with `checkServiceability` + `getRates`; shipment, tracking and webhook methods are added in P07/P08.
+- **manual** (default): serviceable = valid PIN within `shipping.countries`; rates = `config.shipping.methods` (amounts before `freeOver`, which the pricing engine applies; `etaDays` of the first method gives the estimate); `createShipment` returns the staff-entered carrier/AWB/link; `cancelShipment` does nothing; no webhook.
+- P04 shipped `checkServiceability` + `getRates`; P07 added `createShipment` + `cancelShipment` (`schedulePickup`, `track`, `parseWebhook` come with Shiprocket in P08; status lives in `shipments`).
+- Orders ship through `createShipmentForOrder(orderId, tracking, actorId)` in `modules/shipping/service.ts` (confirmed → processing → shipped, or replaces tracking).
 - **shiprocket** (P08): REST API, token cached in `integration_tokens`; rates only used when `shipping.rates = 'provider'`.
 - Factory: `getShipping()`.
 - Business code maps `ShipmentStatus` → order transitions (`delivered` ⇒ order `delivered`; `rto` ⇒ admin alert + order event).
@@ -587,11 +589,11 @@ On any new session (Better Auth `hooks.after`) the guest cart is moved into the 
 | `payments` | id, order_id→orders, provider, provider_ref (Razorpay order id), provider_payment_id null, amount, currency, status enum(`pending`,`succeeded`,`failed`,`refunded`,`partially_refunded`), refunded_amount int default 0, raw jsonb (widget payload), timestamps |
 | `payment_events` | id text PK (provider event id), provider, type, received_at, processed_at — webhook idempotency |
 | `document_sequences` [P06] | kind enum(`invoice`,`credit_note`), financial_year text (`26-27`), last_number int; PK(kind, financial_year) — gap-free numbering via row lock |
-| `order_events` [P07] | id, order_id→orders, type enum(`status_changed`,`payment`,`shipment`,`refund`,`return`,`note`,`email`), from_status, to_status, message, actor_id text null, metadata jsonb, created_at |
+| `order_events` [P07] | id, order_id→orders, type enum(`status_changed`,`payment`,`shipment`,`refund`,`return`,`note`,`email`), from_status, to_status, message, actor_id text null (user id, `customer` for guests, null = system), metadata jsonb (`refundRef`), created_at (`clock_timestamp()`) |
 | `shipments` [P07, P08] | id, order_id→orders, provider (`manual`/`shiprocket`), provider_shipment_id, provider_order_id, carrier, awb, tracking_url, label_key null, status text (`ShipmentStatus`), tracking_events jsonb, shipped_at, delivered_at, raw jsonb, timestamps |
-| `credit_notes` [P07] | id, number unique, order_id→orders, return_request_id null, amount, taxable_value, cgst, sgst, igst, reason, created_at |
-| `return_requests` [P07⚑returns] | id, order_id→orders, user_id text null, type enum(`return`,`exchange`), status enum(`requested`,`approved`,`rejected`,`pickup_scheduled`,`received`,`refunded`,`exchanged`,`closed`), reason, comment, admin_note, refund_amount int null, refund_method enum(`original`,`bank`,`store_credit`) null, timestamps |
-| `return_items` [P07⚑returns] | id, return_request_id→return_requests (cascade), order_item_id→order_items, quantity, exchange_variant_id→product_variants null, image_keys text[] |
+| `credit_notes` [P07] | id, number unique, order_id→orders, return_request_id null, amount, taxable_value, tax_amount, cgst, sgst, igst, lines jsonb (reversed lines), reason, created_at |
+| `return_requests` [P07⚑returns] | id, order_id→orders, user_id text null, type enum(`return`,`exchange`), status enum(`requested`,`approved`,`rejected`,`pickup_scheduled`,`received`,`refunded`,`exchanged`,`closed`), reason, comment, admin_note, image_keys text[] (private), refund_amount int null, refund_method enum(`original`,`bank`,`store_credit`) null, replacement_order_id→orders null, timestamps |
+| `return_items` [P07⚑returns] | id, return_request_id→return_requests (cascade), order_item_id→order_items, quantity, exchange_variant_id→product_variants null |
 | `integration_tokens` [P08] | provider text PK, token text, expires_at timestamptz, updated_at — cached API tokens (Shiprocket) |
 
 **Engagement [P09]**
@@ -638,6 +640,7 @@ Legend: 🔓 public · 👤 signed-in · 🛠 staff/admin · 👑 admin only · 
 | `/checkout` 🔓/👤 | Checkout (guest only if `guestCheckout`) | 06 |
 | `/checkout/success?order=` 🔓 | Confirmation (polls while payment pending) | 06 |
 | `/orders/lookup` 🔓 | Guest order lookup / track order (number + email or phone) | 07 |
+| `/orders/[number]` 🔓 (+ `/invoice`, `/credit-notes/[id]`, `/return`⚑) | Order view for its owner, or the browser that placed or looked it up; others are sent to lookup | 07 |
 | `/wishlist` 👤⚑ | Wishlist | 09 |
 | `/pages/[slug]` 🔓⚑ | CMS page (about, returns policy, privacy, terms, shipping, grievance) | 10 |
 | `/contact` 🔓⚑ | Contact form (cmsPages) | 10 |
@@ -645,7 +648,7 @@ Legend: 🔓 public · 👤 signed-in · 🛠 staff/admin · 👑 admin only · 
 
 **Auth `(auth)`:** `/sign-in`, `/sign-up`, `/forgot-password`, `/reset-password`, `/verify-email` [02]
 
-**Account `/account` 👤:** `/account` (profile), `/account/addresses`, `/account/orders`, `/account/orders/[number]` (+ invoice), `/account/returns`⚑ (list + new request from an order), `/account/security` [02, 07]; `/account/wishlist`⚑ redirects to `/wishlist` [09]
+**Account `/account` 👤:** `/account` (profile), `/account/addresses`, `/account/orders`, `/account/orders/[number]`, `/account/returns`⚑ (list), `/account/security` [02, 07]; `/account/wishlist`⚑ redirects to `/wishlist` [09]
 
 **Admin `/admin` 🛠**
 
@@ -656,7 +659,7 @@ Legend: 🔓 public · 👤 signed-in · 🛠 staff/admin · 👑 admin only · 
 | `/admin/categories`, `/new`, `/[id]` | 03 |
 | `/admin/size-charts`, `/new`, `/[id]` | 03 |
 | `/admin/inventory` | 03 |
-| `/admin/orders`, `/[id]`, `/[id]/invoice` (GST tax invoice), `/[id]/packing-slip` | 07 |
+| `/admin/orders`, `/[id]`, `/[id]/invoice` (GST tax invoice), `/[id]/packing-slip`, `/[id]/credit-notes/[noteId]` | 07 |
 | `/admin/returns`⚑, `/[id]` | 07 |
 | `/admin/shipments` (AWB, labels, pickup, tracking) | 08 |
 | `/admin/customers` 👑, `/[id]` | 07 |
@@ -815,7 +818,8 @@ stateDiagram-v2
   delivered --> [*]
 ```
 
-- Transition table lives in `src/modules/orders/state.ts` (`canTransition(from, to)`), unit-tested. All status changes go through `transition()` in `orders/service.ts` (row lock; no-op if already there), which issues the invoice, restocks on cancel, updates the cart and sends emails. P07 adds `order_events` and refunds there.
+- Transition table lives in `src/modules/orders/state.ts` (`canTransition(from, to)`), unit-tested. All status changes go through `transition()` in `orders/service.ts` (row lock; no-op if already there), which writes `order_events` (with actor), issues the invoice, restocks on cancel, updates the cart and emails the buyer after commit. Refunds live in `orders/refunds.ts`.
+- Cancelling a paid order refunds it (admin only; buyer self-cancel refunds automatically). A payment arriving for a cancelled order is refunded automatically.
 - Partial refunds keep status, set `payment_status = partially_refunded`.
 - COD: admin marks paid (`payment_status: pending → paid`), typically at delivery (or automatically when Shiprocket reports COD remitted — out of scope v1).
 - Shipping provider status `delivered` ⇒ order `delivered` (P08). `rto` (return to origin) ⇒ order event + admin alert; admin then cancels/refunds.
@@ -840,7 +844,7 @@ stateDiagram-v2
 ```
 
 - Eligible: order `delivered`, within `featureOptions.returns.windowDays` of `delivered_at` (IST days), product not tagged `nonReturnableTag`, quantity ≤ delivered − already returned.
-- Exchange = same product, different size/color, stock reserved at approval; creates a linked replacement order (total 0) through the normal order pipeline.
+- Exchange = same product, different size/color at the same price, stock reserved at approval. On receipt, a linked replacement order (total 0, `payment_provider = 'exchange'`, `confirmed`, no invoice) is created; it can be shipped and cancelled but not returned.
 - Refund for prepaid → payment adapter `refund`; for COD → `bank` (manual, admin records UTR) or `store_credit` (future). Restock on `received`.
 - Transition map in `src/modules/returns/state.ts`, tested like orders.
 
@@ -970,6 +974,13 @@ Test DB: the dev Supabase project from `.env` is disposable (`pnpm db:reset` wit
 | D60 | 2026-12-29 | Cart emptied (ordered quantities) on confirmation, not on placement | Cancel/expiry need no cart restore |
 | D61 | 2026-12-29 | Checkout sends `expectedTotal`; mismatch refuses the order | Buyer is never charged a price they didn't see |
 | D62 | 2026-12-29 | A cart with an unpaid order is sent to that order from `/checkout` | Its reservation would otherwise show the items as sold out |
+| D63 | 2026-12-29 | Refunds run under the order row lock with a gateway idempotency key | No double refunds from two clicks or a timeout retry |
+| D64 | 2026-12-29 | No `track()` in the shipping port until P08 | Manual shipping has nothing to poll |
+| D65 | 2026-12-29 | Return photos per request, not per item | Simpler form; one photo set explains the problem |
+| D66 | 2026-12-29 | One `OrderUpdate` email template for shipped, delivered, cancelled, refunded and returns | Same layout; only text differs |
+| D67 | 2026-12-29 | Exchange replacement orders are created `confirmed` without an invoice and aren't returnable | Zero value; a second exchange is handled by hand |
+| D68 | 2026-12-29 | Admins can't change their own role | The last admin can never be removed |
+| D69 | 2026-12-29 | Integration test files run one at a time | They share one database and restore invoice counters |
 
 ---
 
@@ -1009,7 +1020,7 @@ Pure functions, no DB. `engine.ts` exports `isGstCharged(config)`, `resolveTaxCl
 
 ### §18.4 Invoices & credit notes
 - **Tax invoice** issued when an order first becomes `confirmed`: number `${invoicePrefix}/${fy}/${seq6}` (e.g. `SN/26-27/000123`, ≤ 16 chars), from `document_sequences` with an `INSERT … ON CONFLICT DO UPDATE` inside the TX (the counter row stays locked: gap-free, unique per FY).
-- **Credit note** on every refund (cancel after payment, return, partial refund): `${invoicePrefix}C/${fy}/${seq6}`; stores reversed taxable value and taxes pro-rata to refunded items.
+- **Credit note** on every refund of an invoiced order (cancel after payment, return, partial refund): `${invoicePrefix}C/${fy}/${seq6}`; `reverseTax` reverses the stored taxable value and taxes pro-rata (by item for returns). Each refund works from what earlier credit notes left (`remainingLines`), so no line is credited twice and the last refund takes the remainder exactly.
 - Document content: seller legal name, address, GSTIN, buyer name/address/GSTIN (if B2B), place of supply (state name + code), invoice no/date (IST), per item: description, HSN, qty, unit price, discount, taxable value, rate, CGST/SGST or IGST, total; shipping/COD fee lines; totals; amount in words; "Bill of Supply" variant if unregistered; signature line (`legal.businessName`).
 - Rendered by shared `InvoiceDocument` / `CreditNoteDocument` (§19); printable HTML (browser "Save as PDF"). Server PDF generation is out of scope v1.
 - Out of scope: e-invoicing (IRN/QR), e-way bills (Shiprocket can generate them for >₹50,000 consignments).
@@ -1031,7 +1042,7 @@ Pure functions, no DB. `engine.ts` exports `isGstCharged(config)`, `resolveTaxCl
 | `lib/price-summary.ts` | `priceSummary` | Price breakdown rows + "Includes ₹X GST" (checkout, order page, emails) | 06 |
 | `lib/address.ts` | `addressLines` | Printable address lines | 06 |
 | `lib/safely.ts` | `safely` | Wrap client server-action calls: network failures become `{ok:false}`; redirects pass | 05, 06 |
-| `lib/money.ts` | `formatMoney`, `toMinor`, `fromMinor`, `percentOff` | All money display/convert; MRP % off | 00 |
+| `lib/money.ts` | `formatMoney`, `toMinor`, `fromMinor`, `percentOff`, `allocate` | All money display/convert; MRP % off; exact pro-rata shares | 00, 07 |
 | `lib/datetime.ts` | `formatDate`, `formatDayMonth`, `formatDateTime`, `formatRelative`, `startOfDayInTz`, `financialYear`, `addDaysInTz` | All date display & IST day math | 00, 04 |
 | `lib/color.ts` | `buildThemeCss`, `luminance`, `readableTextColor` | Theme CSS vars, contrast | 00 |
 | `lib/india/states.ts` | `INDIAN_STATES`, `getStateByGstCode` | State selects, place of supply | 00 |
@@ -1054,7 +1065,11 @@ Pure functions, no DB. `engine.ts` exports `isGstCharged(config)`, `resolveTaxCl
 | `db/columns.ts` | `id`, `createdAt`, `timestamps`, `money` | Table columns | 01 |
 | `adapters/storage` 🔒 | `getStorage`, `getLocalStorage` | File storage | 01 |
 | `adapters/email` 🔒 | `getEmail` | Sending email | 01 |
-| `adapters/shipping` 🔒 | `getShipping` | Serviceability and rates | 04 |
+| `adapters/shipping` 🔒 | `getShipping` | Serviceability, rates, shipments | 04, 07 |
+| `modules/shipping/service.ts` 🔒 | `getAvailableShippingMethods`, `createShipmentForOrder` | Delivery options; shipping an order | 06, 07 |
+| `modules/orders/service.ts` 🔒 | `transition`, `getOrder`, `findOrderByNumber`, `nextOrderNumber` | Every order status change | 06, 07 |
+| `modules/orders/events.ts` 🔒 | `addOrderEvent`, `GUEST_ACTOR` | Order timeline | 07 |
+| `modules/orders/refunds.ts` 🔒 | `refundOrder`, `creditedLines` | Refunds + credit notes | 07 |
 | `adapters/payment` 🔒 | `getPayment`, `getEnabledPayments` | Creating, verifying and refunding payments | 06 |
 | `lib/rate-limit.ts` 🔒 | `rateLimit` | Throttling | 12 |
 
@@ -1062,10 +1077,11 @@ Pure functions, no DB. `engine.ts` exports `isGstCharged(config)`, `resolveTaxCl
 
 | Path | Exports | Use for | Phase |
 |------|---------|---------|-------|
-| `modules/tax/engine.ts` | `isGstCharged`, `resolveTaxClass`, `calculateLineTax`, `splitGst`, `calculateChargeTax` (`reverseTax` in P07) | All tax math (§18.3), credit-note reversal | 06, 07 |
-| `modules/checkout/pricing.ts` | `calculateTotals`, `allocateDiscount`, `shippingCharge` | Cart/checkout/order totals | 06 |
+| `modules/tax/engine.ts` | `isGstCharged`, `resolveTaxClass`, `calculateLineTax`, `splitGst`, `calculateChargeTax`, `reverseTax` | All tax math (§18.3), credit-note reversal | 06, 07 |
+| `modules/checkout/pricing.ts` | `calculateTotals`, `shippingCharge` | Cart/checkout/order totals | 06 |
 | `modules/orders/state.ts` | `canTransition`, `nextActions` | Order status UI + guards | 06 |
-| `modules/returns/state.ts` | `canTransition` | Return status | 07 |
+| `modules/orders/invoice.ts`, `labels.ts` | `invoiceLines`, `remainingLines`, `itemComponents`; `ORDER_TONES`, `PAYMENT_TONES`, `statusLabel`, `paymentMethodLabel` | Invoice and credit lines; status badges | 07 |
+| `modules/returns/state.ts`, `window.ts` | `canTransition`, `nextActions`; `returnDeadline` | Return status and window | 07 |
 | `modules/catalog/variants.ts` | `generateVariants`, `resolveVariant`, `availableSizesForColor`, `isAvailable`, `variantTitle`, `buildSku` | Admin matrix, PDP picker, cart | 03, 04 |
 | `modules/catalog/category-tree.ts` | `flattenTree`, `descendantIds`, `createsCycle` | Category menus and trees | 03 |
 | `modules/cart/view.ts`, `limits.ts` | `summarize`, `applyChange`, `maxQuantity`, `CartView` | Cart totals and quantity caps | 05 |
@@ -1085,13 +1101,14 @@ Pure functions, no DB. `engine.ts` exports `isGstCharged(config)`, `resolveTaxCl
 |------|-----------|-------|
 | `forms/` | `FormField`, `FormInput`, `FormNumberInput`, `FormTextarea`, `FormSelect` (`emptyLabel`, `onValueChange`), `FormCheckbox`, `MoneyInput` (₹ ↔ paise), `AmountInput` (bare paise input for grids), `PhoneInput` (+91), `PincodeInput`, `StateSelect`, `GstinInput`, `AddressForm` (account + checkout + admin), `SubmitButton` | 02, 03 |
 | `ConfirmDialog.tsx` | `ConfirmDialog` (destructive actions, any area) | 02 |
+| `ActionButton.tsx`, `ActionDialog.tsx`, `DialogFields.tsx` | `ActionButton` (one-click action), `ActionDialog` (small form → action), `DialogInput`, `DialogTextarea` | 07 |
 | `Markdown.tsx` | `Markdown` (sanitized markdown: descriptions, CMS) | 03 |
-| `admin/` | `PageHeader`, `DataTable`, `useSelection`, `FormSection`, `StatusBadge`, `ImageUploader`, `KpiCard`, `AdminSkeleton`, `DateRangePicker` (P11) | 03, 11 |
+| `admin/` | `PageHeader`, `DataTable` (`toolbar` for extra inputs), `useSelection`, `FormSection`, `StatusBadge`, `ImageUploader`, `KpiCard`, `AdminSkeleton`, `DateRangeFields` | 03, 07 |
 | `../layout/SideNav.tsx` | `SideNav` (icon sidebar: admin and account) | 03 |
 | `Pagination.tsx` | `Pagination` (admin tables and storefront listings) | 04 |
 | `storefront/` | `ProductCard`, `ProductGrid`, `Price`, `ColorSwatches`, `SizeSelector`, `QuantityStepper`, `SizeGuideDialog`, `PincodeChecker`, `FilterSidebar`, `SortSelect`, `Breadcrumbs`, `EmptyState`, `skeletons`, `JsonLd`; `Rating` (P09) | 04, 05 |
-| `documents/` | `InvoiceDocument`, `CreditNoteDocument`, `PackingSlip` | 07 |
+| `documents/` | `InvoiceDocument`, `CreditNoteDocument`, `PackingSlip`, `DocumentSheet`, `TaxLinesTable`, `PrintButton` (A4; hide page chrome with `print:hidden`) | 07 |
 
 **Email building blocks — `src/emails/components/`:** `EmailLayout`, `EmailButton` (P01), `OrderItemsTable`, `AddressBlock` (P06).
 
-**Test helpers — `tests/helpers/`:** `makeConfig(overrides)` / `withConfig(overrides, load)` in `config.ts` (P00), `localEnv` (`.env` values for contract tests, P01), `withTestDb` / `testDatabaseUrl` in `db.ts` (integration tests, P02); port suites in `tests/contracts/` (email, storage P01; shipping P04; payment P06).
+**Test helpers — `tests/helpers/`:** `makeConfig(overrides)` / `withConfig(overrides, load)` in `config.ts` (P00), `localEnv` (`.env` values for contract tests, P01), `withTestDb` / `testDatabaseUrl` in `db.ts` (integration tests, P02), `createTestStore` in `store.ts` (products, carts, placed orders, cleanup; P07); port suites in `tests/contracts/` (email, storage P01; shipping P04, P07; payment P06).

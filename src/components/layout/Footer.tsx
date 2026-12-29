@@ -24,7 +24,7 @@ export function Footer() {
     .filter((link) => link.href);
 
   return (
-    <footer className="mt-16 border-t bg-muted/40 text-sm">
+    <footer className="mt-16 border-t bg-muted/40 text-sm print:hidden">
       <div className="mx-auto grid max-w-7xl gap-8 px-4 py-10 sm:grid-cols-2 lg:grid-cols-4">
         {navigation.footer.map((column) => (
           <nav key={column.title} aria-label={column.title}>

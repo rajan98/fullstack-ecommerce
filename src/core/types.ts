@@ -11,7 +11,14 @@ export type Paginated<T> = { items: T[]; total: number; page: number; pageSize: 
 export type Role = 'customer' | 'staff' | 'admin';
 
 /** A navigation link; icon is a lucide icon name, roles restrict visibility. */
-export type NavItem = { label: string; href: string; icon?: string; roles?: Role[] };
+export type NavItem = {
+  label: string;
+  href: string;
+  icon?: string;
+  roles?: Role[];
+  /** Count of things waiting, shown next to the label. */
+  badge?: number;
+};
 
 /** A product as shown in storefront grids, rows and search suggestions. Prices in paise. */ export type ProductCardData =
   {

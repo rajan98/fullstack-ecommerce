@@ -1,4 +1,5 @@
 /** Manual shipping: any valid PIN is serviceable and rates come from config.shipping.methods. */
+import { ValidationError } from '@/core/errors';
 import type { ShippingProvider } from '@/core/ports/shipping';
 import { pincodeSchema } from '@/lib/india/validators';
 
@@ -37,5 +38,16 @@ export function createManualShipping({
         codAvailable: codEnabled,
       }));
     },
+    // Staff book the courier themselves and type the tracking details in.
+    async createShipment({ orderNumber, manual }) {
+      if (!manual) throw new ValidationError('Enter the courier and tracking number');
+      return {
+        providerShipmentId: `manual-${orderNumber}`,
+        awb: manual.trackingNumber,
+        courierName: manual.carrier,
+        trackingUrl: manual.trackingUrl,
+      };
+    },
+    async cancelShipment() {},
   };
 }

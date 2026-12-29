@@ -13,5 +13,7 @@ export default defineConfig({
     include: ['src/**/*.test.{ts,tsx}', 'tests/**/*.test.{ts,tsx}'],
     // Servers run in UTC; tests prove dates still render in the store time zone.
     env: { TZ: 'UTC' },
+    // Integration tests share one database and restore its invoice counters.
+    fileParallelism: !process.env.TEST_DATABASE_URL,
   },
 });

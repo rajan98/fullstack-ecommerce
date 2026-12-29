@@ -3,6 +3,7 @@
  * The server recomputes these for every order; client totals are display only.
  */
 import type { PaymentMethodId, SiteConfig } from '@/config/schema';
+import { allocate } from '@/lib/money';
 import {
   calculateChargeTax,
   calculateLineTax,
@@ -55,23 +56,6 @@ export type Totals<L extends PricingLine = PricingLine> = {
 const sum = <T>(items: T[], value: (item: T) => number) =>
   items.reduce((total, item) => total + value(item), 0);
 
-/** Share a discount across lines by weight; largest remainders get the leftover paise. */
-export function allocateDiscount(total: number, weights: number[]): number[] {
-  const weightSum = sum(weights, (w) => w);
-  if (total <= 0 || weightSum <= 0) return weights.map(() => 0);
-  const shares = weights.map((w) => Math.floor((total * w) / weightSum));
-  let leftover = total - sum(shares, (s) => s);
-  const byRemainder = weights
-    .map((w, index) => ({ index, remainder: (total * w) % weightSum }))
-    .sort((a, b) => b.remainder - a.remainder);
-  for (const { index } of byRemainder) {
-    if (leftover <= 0) break;
-    shares[index]! += 1;
-    leftover -= 1;
-  }
-  return shares;
-}
-
 /** Shipping amount after the method's free-shipping threshold. */
 export function shippingCharge({ amount, freeOver }: ShippingCharge, subtotal: number): number {
   return freeOver !== undefined && subtotal >= freeOver ? 0 : amount;
@@ -91,7 +75,7 @@ function discountFor(lines: PricingLine[], discount: Discount | null | undefined
       ? Math.round((eligibleTotal * discount.value) / 100)
       : discount.value;
   const capped = Math.min(raw, discount.maxDiscount ?? raw, eligibleTotal);
-  return allocateDiscount(capped, eligible);
+  return allocate(capped, eligible);
 }
 
 export function calculateTotals<L extends PricingLine>({

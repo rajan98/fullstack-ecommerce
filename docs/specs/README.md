@@ -13,6 +13,7 @@
 | [storefront.md](storefront.md) | Public pages, filters, search, caching, product page, shipping check, SEO | Phase 04 |
 | [cart.md](cart.md) | Carts, guest cookie, sign-in merge, drawer and cart page | Phase 05 |
 | [checkout.md](checkout.md) | GST, pricing, checkout, COD/Razorpay, orders, webhooks, expiry, emails | Phase 06 |
+| [orders.md](orders.md) | Fulfilment, refunds, credit notes, documents, buyer pages, returns, admin customers | Phase 07 |
 
 ## Writing a spec
 

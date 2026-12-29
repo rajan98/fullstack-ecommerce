@@ -16,8 +16,7 @@ export type OrderEmailProps = {
   summary: { rows: PriceRow[]; total: number; taxNote: string | null };
   address: Parameters<typeof AddressBlock>[0]['address'];
   paymentNote: string;
-  /** Only for account holders, who can open the order later. */
-  orderUrl: string | null;
+  orderUrl: string;
 };
 
 const amountRow = (label: string, amount: number, bold = false) => (
@@ -43,7 +42,7 @@ export function OrderConfirmation(props: OrderEmailProps) {
         {formatDateTime(placedAt)}.
       </Text>
       <Text>{paymentNote}</Text>
-      {orderUrl && <EmailButton href={orderUrl}>View order</EmailButton>}
+      <EmailButton href={orderUrl}>View order</EmailButton>
       <Hr />
       <OrderItemsTable items={items} />
       <Hr />

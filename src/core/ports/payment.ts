@@ -22,10 +22,18 @@ export type CreatePaymentResult =
 
 export type PaymentEvent =
   | {
-      type: 'payment.succeeded' | 'refund.succeeded';
+      type: 'payment.succeeded';
       eventId: string;
       providerRef: string;
       paymentId: string;
+      amount: number;
+    }
+  | {
+      type: 'refund.succeeded';
+      eventId: string;
+      providerRef: string;
+      paymentId: string;
+      refundId: string;
       amount: number;
     }
   | {
@@ -43,5 +51,10 @@ export interface PaymentProvider {
   verifyClientPayment?(payload: unknown): Promise<{ providerRef: string; paymentId: string }>;
   /** MUST verify the signature and throw when it is invalid. */
   parseWebhook(request: Request): Promise<PaymentEvent>;
-  refund(input: { paymentId?: string; amount: number }): Promise<{ refundRef: string }>;
+  /** The same idempotency key never refunds twice, so a timed-out call can be retried. */
+  refund(input: {
+    paymentId?: string;
+    amount: number;
+    idempotencyKey: string;
+  }): Promise<{ refundRef: string }>;
 }

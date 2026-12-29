@@ -43,6 +43,13 @@
       "when": 1798535109406,
       "tag": "0005_orders",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1798537087958,
+      "tag": "0006_order_management",
+      "breakpoints": true
     }
   ]
 }

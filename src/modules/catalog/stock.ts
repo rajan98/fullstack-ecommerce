@@ -30,11 +30,12 @@ export async function reserveStock(tx: Tx, lines: StockLine[], orderId: string) 
   );
 }
 
-/** Put an order's stock back (cancellation). */
+/** Put an order's stock back (cancellation or returned items). */
 export async function releaseStock(
   tx: Tx,
   lines: { variantId: string; quantity: number }[],
   orderId: string,
+  reason: 'cancel' | 'return' = 'cancel',
 ) {
   if (lines.length === 0) return;
   if (config.commerce.inventory.trackStock) {
@@ -49,7 +50,7 @@ export async function releaseStock(
     lines.map((line) => ({
       variantId: line.variantId,
       delta: line.quantity,
-      reason: 'cancel' as const,
+      reason,
       reference: orderId,
     })),
   );

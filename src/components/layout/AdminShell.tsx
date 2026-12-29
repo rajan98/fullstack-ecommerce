@@ -15,7 +15,7 @@ type Props = { userName: string; nav: NavItem[]; children: ReactNode };
 export function AdminShell({ userName, nav, children }: Props) {
   return (
     <div className="flex flex-1 flex-col">
-      <header className="sticky top-0 z-40 flex h-14 items-center gap-3 border-b bg-background px-3 md:px-6">
+      <header className="sticky top-0 z-40 flex h-14 items-center gap-3 border-b bg-background px-3 md:px-6 print:hidden">
         <AdminMobileNav title={config.site.name} items={nav} />
         <Logo />
         <span className="rounded bg-muted px-2 py-0.5 text-xs font-medium">Admin</span>
@@ -29,7 +29,7 @@ export function AdminShell({ userName, nav, children }: Props) {
         </div>
       </header>
       <div className="flex flex-1">
-        <aside className="hidden w-56 shrink-0 border-r p-3 md:block">
+        <aside className="hidden w-56 shrink-0 border-r p-3 md:block print:hidden">
           <Suspense>
             <SideNav items={nav} label="Admin" root="/admin" />
           </Suspense>

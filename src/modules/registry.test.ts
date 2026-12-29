@@ -28,4 +28,14 @@ describe('module registry', () => {
     expect(getAdminNav('customer', manifests)).toEqual([]);
     expect(getAccountNav(manifests)).toEqual([]);
   });
+
+  it('removes every returns link when the feature is off', async () => {
+    const { getAdminNav, getAccountNav } = await withConfig(
+      { features: { returns: false } },
+      () => import('./registry'),
+    );
+    const links = [...getAdminNav('admin'), ...getAccountNav()].map((i) => i.href);
+    expect(links).toContain('/admin/orders');
+    expect(links.filter((href) => href.includes('returns'))).toEqual([]);
+  });
 });

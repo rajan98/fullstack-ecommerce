@@ -7,6 +7,7 @@ import { config } from '@/config';
 import type { SendEmailInput } from '@/core/ports/email';
 import { AdminNewOrder } from '@/emails/AdminNewOrder';
 import { OrderConfirmation, type OrderEmailProps } from '@/emails/OrderConfirmation';
+import { OrderUpdate } from '@/emails/OrderUpdate';
 import { ResetPassword } from '@/emails/ResetPassword';
 import { VerifyEmail } from '@/emails/VerifyEmail';
 import { logger } from '@/lib/logger';
@@ -15,19 +16,22 @@ import { priceSummary } from '@/lib/price-summary';
 import { absoluteUrl } from '@/lib/utils';
 import type { OrderWithItems } from '@/modules/orders/service';
 
-async function deliver(kind: string, message: SendEmailInput) {
+/** True when the provider accepted the message. */
+async function deliver(kind: string, message: SendEmailInput): Promise<boolean> {
   try {
     await getEmail().send(message);
+    return true;
   } catch (error) {
     logger.error(`Could not send ${kind} email`, { error });
+    return false;
   }
 }
 
 type AuthEmail = { to: string; name: string; url: string };
 
 /** Link that confirms a new account's email address. */
-export function sendVerificationEmail({ to, name, url }: AuthEmail) {
-  return deliver('verification', {
+export async function sendVerificationEmail({ to, name, url }: AuthEmail): Promise<void> {
+  await deliver('verification', {
     to,
     subject: `Verify your email for ${config.site.name}`,
     react: createElement(VerifyEmail, { name, url }),
@@ -35,8 +39,8 @@ export function sendVerificationEmail({ to, name, url }: AuthEmail) {
 }
 
 /** Link that lets the user choose a new password. */
-export function sendPasswordResetEmail({ to, name, url }: AuthEmail) {
-  return deliver('password reset', {
+export async function sendPasswordResetEmail({ to, name, url }: AuthEmail): Promise<void> {
+  await deliver('password reset', {
     to,
     subject: `Reset your ${config.site.name} password`,
     react: createElement(ResetPassword, { name, url }),
@@ -63,6 +67,15 @@ function orderEmailData(order: OrderWithItems) {
   } satisfies Partial<OrderEmailProps>;
 }
 
+/** Account holders see the order in their account; guests find it with their email or mobile. */
+function orderUrl(order: { userId: string | null; orderNumber: string }) {
+  return absoluteUrl(
+    order.userId
+      ? `/account/orders/${order.orderNumber}`
+      : `/orders/lookup?order=${order.orderNumber}`,
+  );
+}
+
 export function sendOrderConfirmation(order: OrderWithItems) {
   return deliver('order confirmation', {
     to: order.email,
@@ -71,9 +84,83 @@ export function sendOrderConfirmation(order: OrderWithItems) {
       ...orderEmailData(order),
       placedAt: order.placedAt,
       name: order.shippingAddress.fullName,
-      orderUrl: order.userId ? absoluteUrl(`/checkout/success?order=${order.orderNumber}`) : null,
+      orderUrl: orderUrl(order),
     }),
   });
+}
+
+/** A short "something changed on your order" email. */
+function sendOrderUpdate(
+  order: OrderWithItems,
+  kind: string,
+  heading: string,
+  lines: string[],
+  { button = 'View order', url = orderUrl(order), withItems = false } = {},
+) {
+  return deliver(kind, {
+    to: order.email,
+    subject: `${heading} · ${config.site.name} order ${order.orderNumber}`,
+    react: createElement(OrderUpdate, {
+      heading,
+      name: order.shippingAddress.fullName,
+      lines,
+      button: { label: button, url },
+      items: withItems ? orderEmailData(order).items : undefined,
+    }),
+  });
+}
+
+export function sendOrderShipped(
+  order: OrderWithItems,
+  shipment: { carrier: string; awb: string; trackingUrl: string | null },
+) {
+  const exchange = order.paymentProvider === 'exchange';
+  return sendOrderUpdate(
+    order,
+    'shipped',
+    exchange ? 'Your exchange is on its way' : 'Your order is on its way',
+    [`Courier: ${shipment.carrier}`, `Tracking number: ${shipment.awb}`],
+    {
+      button: shipment.trackingUrl ? 'Track parcel' : 'View order',
+      url: shipment.trackingUrl ?? orderUrl(order),
+      withItems: true,
+    },
+  );
+}
+
+export function sendOrderDelivered(order: OrderWithItems) {
+  const { returns } = config.features;
+  const { windowDays } = config.featureOptions.returns;
+  return sendOrderUpdate(order, 'delivered', 'Your order was delivered', [
+    returns
+      ? `Not the right fit? You can return or exchange it within ${windowDays} days.`
+      : 'We hope you love it.',
+  ]);
+}
+
+export function sendOrderCancelled(order: OrderWithItems) {
+  const paid = order.paymentProvider !== 'exchange' && order.paymentStatus !== 'pending';
+  return sendOrderUpdate(order, 'cancellation', 'Your order was cancelled', [
+    `Order ${order.orderNumber} has been cancelled.`,
+    ...(paid ? ['Your money is refunded to the original payment method.'] : []),
+  ]);
+}
+
+export function sendRefundProcessed(
+  order: OrderWithItems,
+  { amount, creditNoteNumber }: { amount: number; creditNoteNumber?: string },
+) {
+  return sendOrderUpdate(order, 'refund', 'Your refund is on its way', [
+    `We refunded ${formatMoney(amount)} for order ${order.orderNumber}.`,
+    order.paymentProvider === 'cod'
+      ? 'It was sent by bank transfer.'
+      : 'It reaches your original payment method in 5–7 business days.',
+    ...(creditNoteNumber ? [`Credit note: ${creditNoteNumber}`] : []),
+  ]);
+}
+
+export function sendReturnUpdate(order: OrderWithItems, heading: string, lines: string[]) {
+  return sendOrderUpdate(order, 'return', heading, lines);
 }
 
 export async function notifyAdminsNewOrder(order: OrderWithItems) {

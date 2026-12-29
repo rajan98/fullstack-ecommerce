@@ -10,6 +10,7 @@ import { defineAction } from '@/lib/action';
 import { tags } from '@/lib/cache-tags';
 import { getCurrentCartId } from '@/modules/cart/identity';
 import { canViewOrder, rememberOrder } from '@/modules/orders/access';
+import { GUEST_ACTOR } from '@/modules/orders/events';
 import { findOrderByNumber } from '@/modules/orders/service';
 import { checkoutSchema, orderNumberSchema, quoteSchema } from './schemas';
 import * as service from './service';
@@ -58,9 +59,12 @@ export const confirmRazorpayPaymentAction = defineAction(
 
 export const cancelOrderAction = defineAction(
   { schema: orderNumberSchema, auth: 'public' },
-  async ({ orderNumber }) => {
+  async ({ orderNumber }, { user }) => {
     const order = await viewableOrder(orderNumber);
-    await service.cancelPendingOrder(order.id);
+    await service.cancelPendingOrder(order.id, {
+      message: 'Cancelled before payment',
+      actorId: user?.id ?? GUEST_ACTOR,
+    });
     updateTag(tags.catalog);
   },
 );

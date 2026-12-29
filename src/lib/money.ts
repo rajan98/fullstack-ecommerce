@@ -49,3 +49,23 @@ export function percentOff(price: number, mrp: number): number {
   if (mrp <= 0 || price >= mrp) return 0;
   return Math.floor(((mrp - price) * 100) / mrp);
 }
+
+/**
+ * Share an amount by weight so the shares sum exactly; the largest remainders get the leftover
+ * paise. Used for discounts and refunds.
+ */
+export function allocate(total: number, weights: number[]): number[] {
+  const weightSum = weights.reduce((sum, w) => sum + w, 0);
+  if (total <= 0 || weightSum <= 0) return weights.map(() => 0);
+  const shares = weights.map((w) => Math.floor((total * w) / weightSum));
+  let leftover = total - shares.reduce((sum, s) => sum + s, 0);
+  const byRemainder = weights
+    .map((w, index) => ({ index, remainder: (total * w) % weightSum }))
+    .sort((a, b) => b.remainder - a.remainder);
+  for (const { index } of byRemainder) {
+    if (leftover <= 0) break;
+    shares[index]! += 1;
+    leftover -= 1;
+  }
+  return shares;
+}

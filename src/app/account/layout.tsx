@@ -22,7 +22,7 @@ export default function AccountLayout({ children }: LayoutProps<'/account'>) {
             items={getAccountNav()}
             label="Account"
             root="/account"
-            className="flex-row overflow-x-auto md:flex-col"
+            className="flex-row overflow-x-auto md:flex-col print:hidden"
           />
         </Suspense>
         <div className="min-w-0 space-y-6">

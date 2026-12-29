@@ -9,6 +9,7 @@ import { catalogModule } from './catalog/module';
 import { checkoutModule } from './checkout/module';
 import { customersModule } from './customers/module';
 import { ordersModule } from './orders/module';
+import { returnsModule } from './returns/module';
 import { shippingModule } from './shipping/module';
 
 export type ModuleManifest = {
@@ -17,15 +18,18 @@ export type ModuleManifest = {
   feature?: FeatureFlag;
   adminNav?: NavItem[];
   accountNav?: NavItem[];
+  /** Counts shown next to admin links, keyed by href. */
+  badges?: Record<string, () => Promise<number>>;
 };
 
 /** All modules; add each new module's manifest here. */
 export const modules: ModuleManifest[] = [
   adminModule,
+  ordersModule,
+  returnsModule,
   catalogModule,
   cartModule,
   checkoutModule,
-  ordersModule,
   shippingModule,
   customersModule,
   authModule,
@@ -47,4 +51,17 @@ export function getAdminNav(role: Role, manifests = modules): NavItem[] {
 /** Customer account menu items from enabled modules. */
 export function getAccountNav(manifests = modules): NavItem[] {
   return enabled(manifests).flatMap((m) => m.accountNav ?? []);
+}
+
+/** Admin items with their counts (orders to ship, returns to review). */
+export async function withBadges(items: NavItem[], manifests = modules): Promise<NavItem[]> {
+  const badges = Object.assign({}, ...enabled(manifests).map((m) => m.badges ?? {})) as NonNullable<
+    ModuleManifest['badges']
+  >;
+  return Promise.all(
+    items.map(async (item) => {
+      const count = badges[item.href];
+      return count ? { ...item, badge: await count() } : item;
+    }),
+  );
 }

@@ -41,7 +41,7 @@
 - A pending order holds stock, so `/checkout` redirects the buyer to it; `placeOrder` also cancels the cart's previous pending order (two tabs).
 - Server actions that `redirect()` reject on the client; `safely()` rethrows that.
 - Order rows are snapshots: invoices and emails never recompute prices or tax.
-- A payment for a cancelled/expired order sets `payment_status = paid` and logs an error; refund it by hand until P07.
+- A payment for a cancelled/expired order is recorded and refunded automatically (see [orders.md](orders.md)).
 - Vercel Hobby only allows daily crons; use Pro or an external scheduler for the 15-minute expiry.
 - Razorpay blocks some tunnel domains for webhooks (e.g. `ngrok.io`); use a staging URL or a tunnel such as zrok.
 - Integration tests (`checkout/service.test.ts`) run with `TEST_DATABASE_URL` and restore the invoice counters.

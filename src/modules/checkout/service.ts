@@ -4,7 +4,7 @@
  */
 import 'server-only';
 import { randomUUID } from 'node:crypto';
-import { and, eq, inArray, isNull, sql } from 'drizzle-orm';
+import { and, eq, inArray, isNull } from 'drizzle-orm';
 import { getEnabledPayments, getPayment } from '@/adapters/payment';
 import { config } from '@/config';
 import { isEnabled } from '@/config/features';
@@ -29,6 +29,8 @@ import { getCartView, validateForCheckout } from '@/modules/cart/service';
 import type { CartView } from '@/modules/cart/view';
 import { reserveStock } from '@/modules/catalog/stock';
 import { createAddress } from '@/modules/customers/service';
+import { addOrderEvent, GUEST_ACTOR } from '@/modules/orders/events';
+import { recordProviderRefund, refundOrder } from '@/modules/orders/refunds';
 import * as ordersService from '@/modules/orders/service';
 import { getAvailableShippingMethods } from '@/modules/shipping/service';
 import { isGstCharged } from '@/modules/tax/engine';
@@ -231,11 +233,10 @@ async function insertOrder(
   actor: { userId: string | null; cartId: string },
   { totals, method }: Awaited<ReturnType<typeof priceOrder>>,
 ) {
-  const { orderNumberPrefix, pendingOrderTtlMinutes } = config.commerce;
+  const { pendingOrderTtlMinutes } = config.commerce;
   const { shippingAddress, billingAddress } = data;
   return db.transaction(async (tx) => {
-    const [next] = await tx.execute<{ n: string }>(sql`select nextval('order_number_seq') as n`);
-    const orderNumber = `${orderNumberPrefix}-${String(next!.n).padStart(6, '0')}`;
+    const orderNumber = await ordersService.nextOrderNumber(tx);
     const [order] = await tx
       .insert(orders)
       .values({
@@ -315,6 +316,16 @@ async function insertOrder(
       amount: totals.total,
       currency: config.localization.currency,
     });
+    await addOrderEvent(
+      {
+        orderId,
+        type: 'status_changed',
+        toStatus: 'pending_payment',
+        message: 'Order placed',
+        actorId: actor.userId ?? GUEST_ACTOR,
+      },
+      tx,
+    );
     return { id: orderId, orderNumber, total: totals.total };
   });
 }
@@ -376,7 +387,7 @@ export async function placeOrder(data: CheckoutData, actor: CheckoutActor) {
 
   // An earlier unpaid attempt from this cart would hold the stock this one needs.
   const pending = await ordersService.findPendingOrderForCart(cartId);
-  if (pending) await cancelPendingOrder(pending.id);
+  if (pending) await cancelPendingOrder(pending.id, { message: 'Replaced by a new attempt' });
 
   const view = await validateForCheckout(cartId);
   const priced = await priceOrder(data, view);
@@ -396,7 +407,7 @@ export async function placeOrder(data: CheckoutData, actor: CheckoutActor) {
   } catch (error) {
     // Free the attempt id so trying again places a new order.
     await db.update(orders).set({ checkoutAttemptId: randomUUID() }).where(eq(orders.id, order.id));
-    await cancelPendingOrder(order.id);
+    await cancelPendingOrder(order.id, { message: 'Cancelled: payment could not be started' });
     throw error;
   }
   if (payment.kind === 'offline') {
@@ -407,14 +418,21 @@ export async function placeOrder(data: CheckoutData, actor: CheckoutActor) {
 }
 
 /** Cancel an unpaid order and put its stock back; does nothing once it is confirmed. */
-export async function cancelPendingOrder(orderId: string): Promise<boolean> {
-  return ordersService.transition(orderId, 'cancelled', { from: 'pending_payment' });
+export async function cancelPendingOrder(
+  orderId: string,
+  { message, actorId }: { message?: string; actorId?: string | null } = {},
+): Promise<boolean> {
+  return ordersService.transition(orderId, 'cancelled', {
+    from: 'pending_payment',
+    message,
+    actorId,
+  });
 }
 
 export async function expireOrders(limit = 100): Promise<number> {
   let cancelled = 0;
   for (const id of await ordersService.listExpiredOrderIds(limit)) {
-    if (await cancelPendingOrder(id)) cancelled += 1;
+    if (await cancelPendingOrder(id, { message: 'Cancelled: not paid in time' })) cancelled += 1;
   }
   return cancelled;
 }
@@ -448,10 +466,20 @@ export async function markPaymentSucceeded({
     logger.error('Paid amount does not match the order', { provider, providerRef, amount });
     return;
   }
-  await db
+  if (payment.status === 'refunded' || payment.status === 'partially_refunded') return;
+  // Mark it paid once. A retry after a failure below carries on to confirm the order.
+  const [recorded] = await db
     .update(payments)
     .set({ status: 'succeeded', providerPaymentId: paymentId })
-    .where(eq(payments.id, payment.id));
+    .where(and(eq(payments.id, payment.id), inArray(payments.status, ['pending', 'failed'])))
+    .returning({ id: payments.id });
+  if (recorded) {
+    await addOrderEvent({
+      orderId: payment.orderId,
+      type: 'payment',
+      message: `Payment of ${formatMoney(payment.amount)} received (${paymentId})`,
+    });
+  }
   const confirmed = await ordersService.transition(payment.orderId, 'confirmed', {
     from: 'pending_payment',
     paymentStatus: 'paid',
@@ -461,10 +489,14 @@ export async function markPaymentSucceeded({
   const order = await ordersService.getOrder(payment.orderId);
   if (order.status === 'cancelled') {
     await db.update(orders).set({ paymentStatus: 'paid' }).where(eq(orders.id, order.id));
-    logger.error('Payment arrived for a cancelled order; refund it', {
-      order: order.orderNumber,
-      paymentId,
-    });
+    try {
+      await refundOrder(order.id, { reason: 'Paid after the order was cancelled' });
+    } catch (error) {
+      logger.error('Could not refund a payment for a cancelled order; refund it in the admin', {
+        order: order.orderNumber,
+        error,
+      });
+    }
   }
 }
 
@@ -476,20 +508,22 @@ export async function confirmRazorpayPayment(orderId: string, payload: unknown):
   await markPaymentSucceeded({ provider: 'razorpay', providerRef, paymentId });
 }
 
-/** A failed attempt; the order stays open so the buyer can retry. */ export async function markPaymentFailed(
-  provider: PaymentMethodId,
-  providerRef: string,
-) {
+/** A failed attempt; the order stays open so the buyer can retry. */
+export async function markPaymentFailed(provider: PaymentMethodId, providerRef: string) {
   const payment = await findPaymentByRef(provider, providerRef);
   if (!payment) return;
   await db
     .update(payments)
     .set({ status: 'failed' })
     .where(and(eq(payments.id, payment.id), eq(payments.status, 'pending')));
-  await db
+  const [open] = await db
     .update(orders)
     .set({ paymentStatus: 'failed' })
-    .where(and(eq(orders.id, payment.orderId), eq(orders.status, 'pending_payment')));
+    .where(and(eq(orders.id, payment.orderId), eq(orders.status, 'pending_payment')))
+    .returning({ id: orders.id });
+  if (open) {
+    await addOrderEvent({ orderId: open.id, type: 'payment', message: 'A payment attempt failed' });
+  }
 }
 
 /** Apply a verified webhook event once. */
@@ -512,10 +546,16 @@ export async function processPaymentEvent(
     case 'payment.expired':
       await markPaymentFailed(provider, event.providerRef);
       break;
-    case 'refund.succeeded':
-      // Refunds and credit notes are handled in Phase 07.
-      logger.info('Refund processed by the payment provider', { provider, ...event });
+    case 'refund.succeeded': {
+      const payment = await findPaymentByRef(provider, event.providerRef);
+      if (payment) {
+        await recordProviderRefund(payment.orderId, {
+          refundRef: event.refundId,
+          amount: event.amount,
+        });
+      }
       break;
+    }
   }
   await db.update(paymentEvents).set({ processedAt: new Date() }).where(unprocessed);
   return 'processed';

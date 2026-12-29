@@ -15,7 +15,7 @@ export function Header() {
   const { header } = config.navigation;
 
   return (
-    <header className="sticky top-0 z-40 border-b bg-background">
+    <header className="sticky top-0 z-40 border-b bg-background print:hidden">
       <div className="mx-auto flex h-16 max-w-7xl items-center gap-1 px-2 sm:gap-2 sm:px-4 md:gap-8">
         <MobileNav title={config.site.name} items={header} />
         <Logo />

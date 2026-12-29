@@ -74,7 +74,12 @@ function toEvent(eventId: string, { event, payload }: z.infer<typeof webhookBody
       return { type: 'payment.failed', ...paid };
     case 'refund.processed':
       return payload.refund
-        ? { type: 'refund.succeeded', ...paid, amount: payload.refund.entity.amount }
+        ? {
+            type: 'refund.succeeded',
+            ...paid,
+            refundId: payload.refund.entity.id,
+            amount: payload.refund.entity.amount,
+          }
         : { type: 'ignored', eventId };
     default:
       return { type: 'ignored', eventId };
@@ -84,12 +89,17 @@ function toEvent(eventId: string, { event, payload }: z.infer<typeof webhookBody
 export function createRazorpayPayment(options: RazorpayOptions): PaymentProvider {
   const { keyId, keySecret, webhookSecret, brand } = options;
 
-  async function post<T>(path: string, body: unknown): Promise<T> {
+  async function post<T>(
+    path: string,
+    body: unknown,
+    headers: Record<string, string> = {},
+  ): Promise<T> {
     const response = await fetch(`${API}${path}`, {
       method: 'POST',
       headers: {
         Authorization: `Basic ${Buffer.from(`${keyId}:${keySecret}`).toString('base64')}`,
         'Content-Type': 'application/json',
+        ...headers,
       },
       body: JSON.stringify(body),
       signal: AbortSignal.timeout(15_000),
@@ -146,11 +156,12 @@ export function createRazorpayPayment(options: RazorpayOptions): PaymentProvider
       return toEvent(eventId, body);
     },
 
-    async refund({ paymentId, amount }) {
+    async refund({ paymentId, amount, idempotencyKey }) {
       if (!paymentId) throw new AppError('PAYMENT_PROVIDER', 'No Razorpay payment to refund');
       const refund = await post<{ id: string }>(
         `/payments/${encodeURIComponent(paymentId)}/refund`,
         { amount },
+        { 'X-Refund-Idempotency': idempotencyKey },
       );
       return { refundRef: refund.id };
     },

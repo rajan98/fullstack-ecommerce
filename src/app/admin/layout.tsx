@@ -3,13 +3,14 @@ import { Suspense, type ReactNode } from 'react';
 import { AdminShell } from '@/components/layout/AdminShell';
 import { Skeleton } from '@/components/ui/skeleton';
 import { requireStaff } from '@/modules/auth/session';
-import { getAdminNav } from '@/modules/registry';
+import { getAdminNav, withBadges } from '@/modules/registry';
 import type { Role } from '@/core/types';
 
 async function AdminGate({ children }: { children: ReactNode }) {
   const user = await requireStaff();
+  const nav = await withBadges(getAdminNav(user.role as Role));
   return (
-    <AdminShell userName={user.name} nav={getAdminNav(user.role as Role)}>
+    <AdminShell userName={user.name} nav={nav}>
       {children}
     </AdminShell>
   );

@@ -43,6 +43,8 @@ type Props<T> = {
   filters?: Filter[];
   /** Current filter values, kept in sort and page links. */
   filterValues?: Record<string, string | undefined>;
+  /** Extra named inputs in the search form (e.g. a date range); put their values in filterValues. */
+  toolbar?: ReactNode;
   /** Buttons shown when rows are selected (client components using useSelection). */
   bulkActions?: ReactNode;
   emptyMessage?: string;
@@ -57,6 +59,7 @@ export function DataTable<T>({
   searchPlaceholder = 'Search…',
   filters = [],
   filterValues = {},
+  toolbar,
   bulkActions,
   emptyMessage = 'Nothing found.',
 }: Props<T>) {
@@ -94,6 +97,7 @@ export function DataTable<T>({
               value={filterValues[filter.name] ?? ''}
             />
           ))}
+          {toolbar}
           <Button type="submit" variant="outline">
             Search
           </Button>

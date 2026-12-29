@@ -1,6 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import { makeConfig, type ConfigOverrides } from '../../../tests/helpers/config';
-import { calculateChargeTax, calculateLineTax, resolveTaxClass, splitGst } from './engine';
+import {
+  calculateChargeTax,
+  calculateLineTax,
+  resolveTaxClass,
+  reverseTax,
+  splitGst,
+} from './engine';
 
 const GSTIN = '29AAPFU0939F1ZR'; // Karnataka seller
 /** A GST-registered store with optional overrides. */
@@ -121,6 +127,41 @@ describe('calculateChargeTax', () => {
   it('is empty when there is no charge', () => {
     const result = calculateChargeTax({ amount: 0, lineRates: [1800], config: registered });
     expect(result).toMatchObject({ rateBps: 0, lineTotal: 0 });
+  });
+});
+
+describe('reverseTax', () => {
+  const item = {
+    description: 'Tee',
+    hsnCode: '6109',
+    quantity: 2,
+    rateBps: 500,
+    lineTotal: 199800,
+    taxAmount: 9514,
+    cgst: 4757,
+    sgst: 4757,
+    igst: 0,
+  };
+  const shipping = { ...item, description: 'Shipping', lineTotal: 4900, taxAmount: 233 };
+  const charge = { ...shipping, cgst: 116, sgst: 117 };
+
+  it('reverses every line exactly for a full refund', () => {
+    const result = reverseTax([item, charge], 204700);
+    expect(result).toMatchObject({ taxAmount: 9747, cgst: 4873, sgst: 4874, igst: 0 });
+    expect(result.taxableValue + result.taxAmount).toBe(204700);
+  });
+
+  it('shares a partial refund pro-rata, keeping the tax split', () => {
+    const result = reverseTax([item, charge], 99900);
+    expect(result.lines.map((l) => l.lineTotal)).toEqual([97509, 2391]);
+    expect(result.cgst + result.sgst).toBe(result.taxAmount);
+    expect(result.taxableValue + result.taxAmount).toBe(99900);
+  });
+
+  it('reverses IGST as IGST and rejects amounts above what was paid', () => {
+    const inter = { ...item, cgst: 0, sgst: 0, igst: 9514 };
+    expect(reverseTax([inter], 99900)).toMatchObject({ igst: 4757, cgst: 0 });
+    expect(() => reverseTax([inter], 199801)).toThrow(RangeError);
   });
 });
 

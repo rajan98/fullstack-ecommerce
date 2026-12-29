@@ -2,7 +2,7 @@
 
 | Status | Depends on | Skills | Spec sections |
 |--------|------------|--------|---------------|
-| not-started | 06 | `implement-phase`, `admin-crud`, `db-schema-change`, `add-feature-module`, `shared-code` | §6.4, §7.2 (Orders), §8, §10, §12, §12.1, §18.4, §19 |
+| done | 06 | `implement-phase`, `admin-crud`, `db-schema-change`, `add-feature-module`, `shared-code` | §6.4, §7.2 (Orders), §8, §10, §12, §12.1, §18.4, §19 |
 
 ## Goal
 
@@ -67,17 +67,17 @@ Modify: `src/db/schema/orders.ts`, `orders/service.ts`, `shipping/service.ts`, `
 
 ## Acceptance criteria
 
-- [ ] Admin can move an order confirmed → processing → shipped (manual AWB via shipping port) → delivered; invalid transitions not offered and rejected server-side.
-- [ ] Cancel restocks; cancel of a paid Razorpay order issues a refund (test mode) + credit note; partial refund updates payment status.
-- [ ] COD order can be marked paid; COD refunds recorded manually with UTR.
-- [ ] Tax invoice prints correctly (CGST/SGST vs IGST, HSN, amount in words, IST date); "Bill of Supply" when GSTIN empty.
-- [ ] Credit note numbers are sequential per FY and taxes reverse correctly.
-- [ ] Returns: eligible items only; exchange reserves the new size and creates a linked zero-value order; refund path creates credit note; flag off → all returns UI/routes/actions gone.
-- [ ] Every change appears in the timeline with actor.
-- [ ] Customer sees orders, tracking, can cancel when allowed, reorder works.
-- [ ] Guest lookup works only with correct number + email/mobile.
-- [ ] Staff cannot refund or access customers; admin cannot remove the last admin.
-- [ ] Status emails delivered (console adapter in dev).
+- [x] Admin can move an order confirmed → processing → shipped (manual AWB via shipping port) → delivered; invalid transitions not offered and rejected server-side.
+- [ ] Cancel restocks; cancel of a paid Razorpay order issues a refund (test mode) + credit note; partial refund updates payment status. _(restock, credit note and partial status verified with a stand-in gateway; a real Razorpay test refund needs the owner's keys)_
+- [x] COD order can be marked paid; COD refunds recorded manually with UTR.
+- [x] Tax invoice prints correctly (CGST/SGST vs IGST, HSN, amount in words, IST date); "Bill of Supply" when GSTIN empty.
+- [x] Credit note numbers are sequential per FY and taxes reverse correctly.
+- [x] Returns: eligible items only; exchange reserves the new size and creates a linked zero-value order; refund path creates credit note; flag off → all returns UI/routes/actions gone.
+- [x] Every change appears in the timeline with actor.
+- [x] Customer sees orders, tracking, can cancel when allowed, reorder works.
+- [x] Guest lookup works only with correct number + email/mobile.
+- [x] Staff cannot refund or access customers; admin cannot remove the last admin.
+- [x] Status emails delivered (console adapter in dev).
 
 ## Tests
 
@@ -97,4 +97,18 @@ Build shared documents (07.3) before the pages that use them.
 
 ## Implementation notes
 
-_(implementer fills in)_
+Built 2026-12-29. How it works: [docs/specs/orders.md](../specs/orders.md).
+
+**Deviations** (specs §17 D63–D69)
+- No `track()` in the shipping port until P08; `cancelShipment` is used when tracking is edited.
+- Return photos are per request (`return_requests.image_keys`), not per item.
+- One `OrderUpdate` email template covers shipped, delivered, cancelled, refunded and return emails.
+- Exchange replacements are created `confirmed` with no invoice and can't be returned.
+- Guest and account order pages share `OrderDetail`; guests use `/orders/[number]`.
+
+**Follow-ups**
+- P08: Shiprocket implements `createShipment`, adds `track` + sync cron; `ShipmentPanel` gains its actions.
+- Test a real Razorpay refund once keys exist.
+- Ask a CA whether exchange replacements need a delivery challan.
+- Unused return photos (uploaded, never submitted) aren't deleted yet (P12 cleanup).
+- Set the return policy page (`/pages/returns`, P10).

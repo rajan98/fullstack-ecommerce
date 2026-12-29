@@ -1,5 +1,14 @@
 import { describe, expect, it } from 'vitest';
-import { formatMoney, fromMinor, percentOff, toMinor } from './money';
+import { allocate, formatMoney, fromMinor, percentOff, toMinor } from './money';
+
+describe('allocate', () => {
+  it('shares exactly using the largest remainders', () => {
+    expect(allocate(100, [1, 1, 1])).toEqual([34, 33, 33]);
+    expect(allocate(1000, [99900, 349900, 99900])).toEqual([182, 636, 182]);
+    expect(allocate(50, [0, 10, 0])).toEqual([0, 50, 0]);
+    expect(allocate(0, [10])).toEqual([0]);
+  });
+});
 
 describe('money', () => {
   it('formats paise with Indian digit grouping', () => {

@@ -1,7 +1,17 @@
 'use client';
 
 /** Sidebar links with active highlighting; used by the account and admin areas. */
-import { Boxes, FolderTree, LayoutDashboard, Package, Ruler, type LucideIcon } from 'lucide-react';
+import {
+  Boxes,
+  FolderTree,
+  LayoutDashboard,
+  Package,
+  Ruler,
+  ShoppingBag,
+  Undo2,
+  Users,
+  type LucideIcon,
+} from 'lucide-react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import type { NavItem } from '@/core/types';
@@ -14,6 +24,9 @@ const ICONS: Record<string, LucideIcon> = {
   LayoutDashboard,
   Package,
   Ruler,
+  ShoppingBag,
+  Undo2,
+  Users,
 };
 
 type Props = {
@@ -47,6 +60,12 @@ export function SideNav({ items, label, root, className, onNavigate }: Props) {
           >
             {Icon && <Icon className="size-4" />}
             {item.label}
+            {Boolean(item.badge) && (
+              <span className="ml-auto rounded-full bg-brand-accent px-1.5 text-xs font-medium text-brand-accent-foreground">
+                {item.badge}
+                <span className="sr-only"> waiting</span>
+              </span>
+            )}
           </Link>
         );
       })}

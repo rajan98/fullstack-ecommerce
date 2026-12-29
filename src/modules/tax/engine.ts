@@ -3,6 +3,7 @@
  * Usage: calculateLineTax({ unitPrice: 99900, quantity: 1, taxClass: 'apparel', placeOfSupply: '29', config })
  */
 import type { SiteConfig } from '@/config/schema';
+import { allocate } from '@/lib/money';
 
 type TaxConfig = Pick<SiteConfig, 'tax'>;
 
@@ -101,8 +102,7 @@ export function calculateLineTax({
   return applyRate(net, rateBps, placeOfSupply, config);
 }
 
-/** Tax on shipping or the COD fee: the highest item rate in the order, or a fixed rate. */
-export function calculateChargeTax({
+/** Tax on shipping or the COD fee: the highest item rate in the order, or a fixed rate. */ export function calculateChargeTax({
   amount,
   lineRates,
   placeOfSupply,
@@ -120,4 +120,64 @@ export function calculateChargeTax({
   else if (amount > 0 && isGstCharged(config))
     rateBps = shippingTax.mode === 'fixed' ? toBps(shippingTax.rate) : Math.max(0, ...lineRates);
   return applyRate(amount, rateBps, placeOfSupply, config);
+}
+
+/** One invoiced line (item, shipping or COD fee) with its stored tax. */
+export type TaxedComponent = {
+  description: string;
+  hsnCode: string | null;
+  quantity: number;
+  rateBps: number;
+  /** Paid for this line, including tax. */
+  lineTotal: number;
+  taxAmount: number;
+  cgst: number;
+  sgst: number;
+  igst: number;
+};
+
+/**
+ * Reverse a refunded amount from invoiced lines, pro-rata, for a credit note. Uses the stored
+ * tax, never today's rates. A full refund reverses every line exactly.
+ */
+export function reverseTax<C extends TaxedComponent>(components: C[], amount: number) {
+  const total = components.reduce((sum, c) => sum + c.lineTotal, 0);
+  if (!Number.isInteger(amount) || amount <= 0 || amount > total) {
+    throw new RangeError(`Refund must be between 1 and ${total} paise`);
+  }
+  const shares = allocate(
+    amount,
+    components.map((c) => c.lineTotal),
+  );
+  const lines = components.flatMap((component, i) => {
+    const share = shares[i]!;
+    if (share <= 0) return [];
+    const taxAmount =
+      share === component.lineTotal
+        ? component.taxAmount
+        : Math.round((component.taxAmount * share) / component.lineTotal);
+    // A line credited in full keeps its own split, so earlier rounding is carried exactly.
+    const split =
+      share === component.lineTotal
+        ? { cgst: component.cgst, sgst: component.sgst, igst: component.igst }
+        : component.igst > 0
+          ? splitGst(taxAmount, false)
+          : component.cgst + component.sgst > 0
+            ? splitGst(taxAmount, true)
+            : { cgst: 0, sgst: 0, igst: 0 };
+    return [
+      { ...component, ...split, lineTotal: share, taxAmount, taxableValue: share - taxAmount },
+    ];
+  });
+  const sum = (key: 'taxableValue' | 'taxAmount' | 'cgst' | 'sgst' | 'igst') =>
+    lines.reduce((s, line) => s + line[key], 0);
+  return {
+    lines,
+    amount,
+    taxableValue: sum('taxableValue'),
+    taxAmount: sum('taxAmount'),
+    cgst: sum('cgst'),
+    sgst: sum('sgst'),
+    igst: sum('igst'),
+  };
 }
