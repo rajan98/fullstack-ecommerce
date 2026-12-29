@@ -25,3 +25,10 @@ export function humanize(key: string): string {
 export function absoluteUrl(path = '/'): string {
   return new URL(path, config.site.url).toString();
 }
+
+/** A copy of an object without some keys. */
+export function withoutKeys<T extends object, K extends keyof T>(row: T, keys: K[]): Omit<T, K> {
+  const copy = { ...row };
+  for (const key of keys) delete copy[key];
+  return copy;
+}

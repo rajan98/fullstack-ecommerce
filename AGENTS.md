@@ -16,11 +16,11 @@ ShopNest — modular, white-label e-commerce app. Next.js (App Router) + React +
 
 | Item | Value |
 |------|-------|
-| Current phase | **Phase 06 not started** |
-| Last completed phase | 05 — Cart (2026-12-29) · [docs/specs/cart.md](docs/specs/cart.md) |
-| Next action | Implement [Phase 06](docs/phases/phase-06-checkout-payments.md) using skill `implement-phase` |
+| Current phase | **Phase 07 not started** |
+| Last completed phase | 06 — Checkout & payments (2026-12-29) · [docs/specs/checkout.md](docs/specs/checkout.md) |
+| Next action | Implement [Phase 07](docs/phases/phase-07-orders.md) using skill `implement-phase` |
 
-Razorpay is **disabled** (no credentials yet; build it in P06, keep it off). Email provider is `console`.
+Razorpay is **disabled** (built, no credentials yet; test with keys before enabling). Email provider is `console`. No GSTIN set, so orders carry no GST.
 
 (Full status table: [docs/phases/README.md](docs/phases/README.md))
 
@@ -106,6 +106,7 @@ Without `.env`, run the UI with `SKIP_ENV_VALIDATION=1`. Next.js docs for the in
 | Products, variants, stock rules | [docs/specs/admin-and-catalog.md](docs/specs/admin-and-catalog.md) · `src/modules/catalog/` |
 | Storefront pages, filters, search, caching, SEO | [docs/specs/storefront.md](docs/specs/storefront.md) · `src/modules/catalog/storefront*.ts` |
 | Cart, add to cart, sign-in merge | [docs/specs/cart.md](docs/specs/cart.md) · `src/modules/cart/` |
+| Checkout, payments, orders, webhooks, expiry | [docs/specs/checkout.md](docs/specs/checkout.md) · `src/modules/{checkout,orders}/` |
 | Find a route | specs §8 |
 | Write a server action | specs §9 · `src/lib/action.ts` |
 | Auth, roles, protected pages, forms | specs §10 · [docs/specs/auth-and-accounts.md](docs/specs/auth-and-accounts.md) |
@@ -143,7 +144,7 @@ Without `.env`, run the UI with `SKIP_ENV_VALIDATION=1`. Next.js docs for the in
 
 | Date | Phase | Change |
 |------|-------|--------|
-| 2026-12-29 | 05 | Cart: guest/user carts, add to cart (PDP + quick add), drawer, `/cart`, sign-in merge; migration `0004` |
+| 2026-12-29 | 06 | Checkout: GST engine, pricing, COD + Razorpay (off), orders + FY invoices, webhook, expiry cron, order emails; migration `0005` || 2026-12-29 | 05 | Cart: guest/user carts, add to cart (PDP + quick add), drawer, `/cart`, sign-in merge; migration `0004` |
 | 2026-12-29 | 04 | Storefront: home, listings + filters, category and product pages, search + suggestions, manual shipping (PIN check), SEO; search migration `0003` |
 | 2026-12-29 | 03 | Admin shell + shared admin kit (DataTable, ImageUploader…), categories, size charts, products with Color × Size variants, inventory adjustments; `react-markdown` |
 | 2026-12-29 | 02 | Better Auth + roles, auth pages, account (profile, addresses, security), `defineAction`, shared form kit, `create-admin` |

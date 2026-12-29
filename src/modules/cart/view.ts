@@ -12,6 +12,7 @@ export type CartLineData = {
   brand: string | null;
   color: string | null;
   size: string | null;
+  imageKey: string | null;
   imageUrl: string | null;
   /** Paise, read live from the variant. */
   unitPrice: number;

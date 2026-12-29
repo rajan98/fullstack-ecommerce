@@ -1,15 +1,16 @@
-'use client';
-
-/** Disabled until checkout is built (P06 replaces it with a link). */
+/**
+ * Checkout button on the cart page and drawer. Always enabled: /checkout explains unavailable
+ * items and leads back to an unpaid order that is holding the stock.
+ */
+import Link from 'next/link';
 import { Button } from '@/components/ui/button';
 
-export function CheckoutButton() {
+export function CheckoutButton({ onClick }: { onClick?: () => void }) {
   return (
-    <div className="space-y-1 text-center">
-      <Button size="lg" className="w-full" disabled>
+    <Button asChild size="lg" className="w-full">
+      <Link href="/checkout" onClick={onClick}>
         Checkout
-      </Button>
-      <p className="text-xs text-muted-foreground">Checkout is coming soon.</p>
-    </div>
+      </Link>
+    </Button>
   );
 }

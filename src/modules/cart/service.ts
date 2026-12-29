@@ -127,6 +127,7 @@ export async function getCartView(cartId: string | null): Promise<CartView> {
         brand: row.brand,
         color,
         size,
+        imageKey: image?.key ?? null,
         imageUrl: image ? getStorage().getPublicUrl(image.key) : null,
         unitPrice: row.price,
         mrp: row.mrp,
@@ -299,8 +300,24 @@ export async function removeItem(cartId: string, lineId: string) {
   });
 }
 
-export async function clearCart(cartId: string) {
-  await db.delete(cartItems).where(eq(cartItems.cartId, cartId));
+/** Take a confirmed order's quantities out of the cart; anything added since stays. */
+export async function removeOrderedItems(
+  tx: Tx,
+  cartId: string,
+  lines: { variantId: string; quantity: number }[],
+) {
+  for (const { variantId, quantity } of lines) {
+    const line = await findLine(tx, cartId, { variantId });
+    if (!line) continue;
+    if (line.quantity <= quantity) {
+      await tx.delete(cartItems).where(eq(cartItems.id, line.id));
+    } else {
+      await tx
+        .update(cartItems)
+        .set({ quantity: line.quantity - quantity })
+        .where(eq(cartItems.id, line.id));
+    }
+  }
 }
 
 /**

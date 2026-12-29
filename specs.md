@@ -457,33 +457,31 @@ export interface StorageProvider {
 
 ```ts
 // src/core/ports/payment.ts
-export type PaymentProviderId = 'razorpay' | 'cod' | 'stripe';
 export interface CreatePaymentInput {
   orderId: string; orderNumber: string; amount: number; currency: string;
   customer: { name: string; email: string; phone: string };
-  lineItems: { name: string; unitAmount: number; quantity: number }[];
-  successUrl: string; cancelUrl: string;
 }
 export type CreatePaymentResult =
   | { kind: 'client'; providerRef: string; clientPayload: unknown }      // Razorpay Checkout.js (default)
   | { kind: 'redirect'; url: string; providerRef: string }               // Stripe Checkout (P14)
   | { kind: 'offline'; providerRef: null };                              // COD
 export type PaymentEvent =
-  | { type: 'payment.succeeded'; eventId: string; providerRef: string; orderId: string; amount: number }
-  | { type: 'payment.failed' | 'payment.expired'; eventId: string; providerRef: string; orderId: string }
-  | { type: 'refund.succeeded'; eventId: string; providerRef: string; orderId: string; amount: number }
+  | { type: 'payment.succeeded' | 'refund.succeeded'; eventId: string; providerRef: string; paymentId: string; amount: number }
+  | { type: 'payment.failed' | 'payment.expired'; eventId: string; providerRef: string; paymentId?: string }
   | { type: 'ignored'; eventId: string };
 export interface PaymentProvider {
-  readonly id: PaymentProviderId;
+  readonly id: PaymentMethodId;   // 'razorpay' | 'cod' | 'stripe'
   createPayment(input: CreatePaymentInput): Promise<CreatePaymentResult>;
   /** Client-flow providers (Razorpay): verify the browser callback signature. */
-  verifyClientPayment?(payload: unknown): Promise<{ providerRef: string; paymentId: string; orderId: string }>;
+  verifyClientPayment?(payload: unknown): Promise<{ providerRef: string; paymentId: string }>;
   parseWebhook(request: Request): Promise<PaymentEvent>; // MUST verify signature, throw on invalid
-  refund(input: { providerRef: string; paymentId?: string; amount: number }): Promise<{ refundRef: string }>;
+  refund(input: { paymentId?: string; amount: number }): Promise<{ refundRef: string }>;
 }
 ```
 
-Factory: `getPayment(id)`, `getEnabledPayments()` (methods with `enabled: true` in `config.payments`, in key order). Labels and COD rules (fee, min/max order value) come from `config.payments`, not the adapter.
+Events carry the provider's order id (`providerRef`); the order is found through `payments.provider_ref`.
+
+Factory: `getPayment(id)` (also for disabled methods, so old orders still receive webhooks), `getEnabledPayments()` (methods with `enabled: true` in `config.payments`, in key order). Labels and COD rules (fee, min/max order value) come from `config.payments`, not the adapter. Razorpay uses its REST API (no SDK).
 
 ### §6.3 Email port
 
@@ -584,9 +582,9 @@ On any new session (Better Auth `hooks.after`) the guest cart is moved into the 
 
 | Table | Columns |
 |-------|---------|
-| `orders` | id, order_number text unique (prefix + `order_number_seq`), user_id→user null, email, phone, status enum (§12), payment_status enum(`unpaid`,`pending`,`paid`,`failed`,`refunded`,`partially_refunded`), payment_provider text, currency, subtotal, discount_total, shipping_total, cod_fee, tax_total, cgst_total, sgst_total, igst_total, total, prices_include_tax bool, coupon_code null, shipping_address jsonb (snapshot incl. state_code), billing_address jsonb, shipping_method jsonb `{id,label,amount,courierId?}`, place_of_supply text (state code), seller_gstin text null, customer_gstin text null, invoice_number text unique null, invoiced_at null, customer_note, admin_note, expires_at null, placed_at, cancelled_at, timestamps |
-| `order_items` | id, order_id→orders (cascade), product_id null (set null), variant_id null (set null), product_name, variant_title, sku, image_key, hsn_code, unit_price, quantity, discount_amount, taxable_value, tax_rate_bps, cgst, sgst, igst, line_total |
-| `payments` | id, order_id→orders, provider, provider_ref (Razorpay order id), provider_payment_id null, amount, currency, status enum(`pending`,`succeeded`,`failed`,`refunded`,`partially_refunded`), refunded_amount int default 0, raw jsonb, timestamps |
+| `orders` | id, order_number text unique (prefix + `order_number_seq`), checkout_attempt_id uuid unique (double submit), user_id→user null, cart_id→carts null, email, phone, status enum (§12), payment_status enum(`unpaid`,`pending`,`paid`,`failed`,`refunded`,`partially_refunded`), payment_provider text, currency, subtotal, discount_total, shipping_total, cod_fee, tax_total, cgst_total, sgst_total, igst_total, total, prices_include_tax bool, charge_taxes jsonb (tax on shipping + COD fee), coupon_code null, shipping_address jsonb (snapshot incl. state_code), billing_address jsonb, shipping_method jsonb `{id,label,amount,etaDays?}`, place_of_supply text (state code), seller_gstin text null, customer_gstin text null, invoice_number text unique null, invoiced_at null, customer_note, admin_note, expires_at null, placed_at, cancelled_at, timestamps |
+| `order_items` | id, order_id→orders (cascade), product_id null (set null), variant_id null (set null), product_name, variant_title, color, size, sku, image_key, hsn_code, mrp, unit_price, quantity, discount_amount, taxable_value, tax_rate_bps, tax_amount, cgst, sgst, igst, line_total, created_at |
+| `payments` | id, order_id→orders, provider, provider_ref (Razorpay order id), provider_payment_id null, amount, currency, status enum(`pending`,`succeeded`,`failed`,`refunded`,`partially_refunded`), refunded_amount int default 0, raw jsonb (widget payload), timestamps |
 | `payment_events` | id text PK (provider event id), provider, type, received_at, processed_at — webhook idempotency |
 | `document_sequences` [P06] | kind enum(`invoice`,`credit_note`), financial_year text (`26-27`), last_number int; PK(kind, financial_year) — gap-free numbering via row lock |
 | `order_events` [P07] | id, order_id→orders, type enum(`status_changed`,`payment`,`shipment`,`refund`,`return`,`note`,`email`), from_status, to_status, message, actor_id text null, metadata jsonb, created_at |
@@ -748,54 +746,54 @@ export const updateProduct = defineAction(
 `src/modules/checkout/pricing.ts` — composes `src/modules/tax/engine.ts` (§18.3). No DB access.
 
 ```ts
-calculateTotals({ lines, shipping: { amount }, discount, paymentMethod, placeOfSupply, config }) => {
-  lines: [{ ...line, discountAmount, taxableValue, taxRateBps, cgst, sgst, igst, lineTotal }],
-  subtotal, discountTotal, shippingTotal, codFee, taxTotal, cgstTotal, sgstTotal, igstTotal, total,
-  shippingTax: { taxableValue, rateBps, cgst, sgst, igst },
+calculateTotals({ lines, shipping: { amount, freeOver? }, discount?, paymentMethod, placeOfSupply?, config }) => {
+  lines: [{ ...line, taxClass, hsnCode, discountAmount, taxableValue, rateBps, taxAmount, cgst, sgst, igst, lineTotal }],
+  mrpTotal, subtotal, discountTotal, shippingTotal, codFee, taxTotal, cgstTotal, sgstTotal, igstTotal, total,
+  shippingTax, codFeeTax: { taxableValue, rateBps, taxAmount, cgst, sgst, igst, lineTotal },
 }
 ```
 Steps:
 1. `subtotal` = Σ unitPrice × qty (prices as listed; inclusive if `pricesIncludeTax`).
-2. `discount` (coupons⚑) capped at eligible subtotal, **allocated to lines pro-rata** (largest-remainder so the sum is exact).
-3. Per line: tax engine on (unit price − per-unit discount) → slab rate, taxable value, CGST/SGST or IGST.
-4. Shipping: flat method amount or provider quote; 0 if `freeOver` ≤ discounted subtotal or coupon `free_shipping`. Taxed per `gst.shippingTax`.
+2. `discount` (coupons⚑) capped at `maxDiscount` and the eligible subtotal, **allocated to lines pro-rata** (largest-remainder so the sum is exact).
+3. Per line: tax engine on (line amount − line discount); the slab is chosen on the net value of one unit.
+4. Shipping: flat method amount or provider quote; 0 if `freeOver` ≤ discounted subtotal (`shippingCharge`) or coupon `free_shipping`. Taxed per `gst.shippingTax`.
 5. COD fee (`payments.cod.fee`) if method = COD; taxed like shipping.
-6. `total` = (inclusive) Σ lineTotals + shipping + codFee, or (exclusive) taxable sums + all taxes.
+6. `total` = Σ line totals of items, shipping and COD fee (equals amounts when inclusive; taxable + tax when exclusive).
 
-All integer paise; round half-up per line. **Server always recomputes; client totals are display-only.** `placeOfSupply` = shipping address `state_code`; before an address is chosen, preview assumes intra-state.
+All integer paise; round half-up per line. **Server always recomputes; client totals are display-only** — the form sends `expectedTotal` and the order is refused if the real total differs. `placeOfSupply` = shipping address `state_code`; before an address is chosen, preview assumes intra-state.
 
-### §11.2 Place order sequence (Razorpay default)
+### §11.2 Place order sequence
 
 ```mermaid
 sequenceDiagram
   participant U as Browser
-  participant A as placeOrder action
+  participant A as placeOrderAction
   participant DB as Postgres
   participant R as Razorpay
-  U->>A: submit checkout form
-  A->>DB: load cart + variants, validate stock/prices, COD rules, serviceability
+  U->>A: submit checkout form (attemptId, expectedTotal)
+  A->>DB: cancel earlier pending order of this cart; validate cart, PIN, COD rules
   A->>A: calculateTotals()
-  A->>DB: TX: insert order(pending_payment) + items (tax snapshot), decrement stock (WHERE stock >= qty), coupon redemption
+  A->>DB: TX: order(pending_payment) + items (tax snapshot) + payment, decrement stock (WHERE stock >= qty)
   alt Razorpay
     A->>R: create Razorpay Order (amount paise, receipt = order number)
-    A-->>U: clientPayload {keyId, razorpayOrderId, amount, prefill, theme}
+    A->>DB: payments.provider_ref + widget payload
+    A-->>U: redirect /checkout/success?order=…&pay=1
     U->>R: Checkout.js (UPI / card / netbanking / wallet)
-    R-->>U: handler(razorpay_payment_id, razorpay_order_id, razorpay_signature)
-    U->>A: verifyRazorpayPayment action → HMAC check → order confirmed, paid
+    R-->>U: handler(payment_id, order_id, signature)
+    U->>A: confirmRazorpayPaymentAction → HMAC check → confirmed, paid
     R->>DB: webhook payment.captured / order.paid (idempotent, same result)
   else COD
-    A->>DB: order confirmed, payment_status pending, cod_fee applied
+    A->>DB: confirmed, payment_status pending
+    A-->>U: redirect /checkout/success?order=…
   end
-  A->>DB: on confirmed: issue invoice number (document_sequences), clear cart
-  A-->>U: /checkout/success?order=...
 ```
 
-- Stock decrement uses a conditional `UPDATE ... SET stock = stock - $qty WHERE id = $id AND stock >= $qty` (skip check if `allowBackorder`); 0 rows → abort TX with `OutOfStockError`.
-- `expires_at = now + pendingOrderTtlMinutes`. Cron cancels expired orders and restocks. Razorpay modal dismissed → order stays `pending_payment` with a "Retry payment" button until expiry; "Cancel" restores cart.
-- COD allowed only if `payments.cod.enabled`, total within `minOrderValue..maxOrderValue`, and shipping provider reports `codAvailable` for the PIN.
-- Webhooks: verify signature → insert `payment_events` (PK conflict ⇒ already processed, return 200) → apply event → 200. Client verification and webhook are both idempotent on order state.
-- Invoice number issued once, when the order first becomes `confirmed` (§18.4).
-- Order confirmation email is sent after commit (never inside the TX).
+- Stock decrement: `UPDATE … SET stock = stock - $qty WHERE id = $id AND stock >= $qty` (`decrementIfAvailable`; condition skipped with `allowBackorder`); 0 rows → abort TX with `OutOfStockError`.
+- On `confirmed`: invoice number issued once (§18.4), ordered quantities removed from the cart (not before, so cancelling needs no restore), emails sent after commit.
+- `expires_at = now + pendingOrderTtlMinutes`; the cron cancels expired orders and restocks. Dismissing the widget leaves the order pending with "Retry payment"/"Cancel order"; `/checkout` sends the buyer back to it (it holds the stock).
+- COD allowed only if `payments.cod.enabled`, total within `minOrderValue..maxOrderValue`, and shipping reports `codAvailable` for the PIN.
+- Webhooks: verify signature → insert `payment_events` → apply unless `processed_at` is set → mark processed. Client verification and webhook are idempotent on order state. A payment arriving for a cancelled order is marked paid and logged for a manual refund (P07).
+- A signed `order_access` cookie lets guests see their order; signed-in buyers see their own orders.
 
 ---
 
@@ -817,7 +815,7 @@ stateDiagram-v2
   delivered --> [*]
 ```
 
-- Transition table lives in `src/modules/orders/state.ts` (`canTransition(from, to)`), unit-tested. All status changes go through `ordersService.transition()` which writes `order_events`, restocks on cancel, triggers refunds/emails.
+- Transition table lives in `src/modules/orders/state.ts` (`canTransition(from, to)`), unit-tested. All status changes go through `transition()` in `orders/service.ts` (row lock; no-op if already there), which issues the invoice, restocks on cancel, updates the cart and sends emails. P07 adds `order_events` and refunds there.
 - Partial refunds keep status, set `payment_status = partially_refunded`.
 - COD: admin marks paid (`payment_status: pending → paid`), typically at delivery (or automatically when Shiprocket reports COD remitted — out of scope v1).
 - Shipping provider status `delivered` ⇒ order `delivered` (P08). `rto` (return to origin) ⇒ order event + admin alert; admin then cancels/refunds.
@@ -966,6 +964,12 @@ Test DB: the dev Supabase project from `.env` is disposable (`pnpm db:reset` wit
 | D54 | 2026-12-29 | `cart_items.seen_price` | "Price changed" warnings without price snapshots elsewhere |
 | D55 | 2026-12-29 | Cart actions call `refresh()`; UI uses `useOptimistic` over the server cart | One source of truth, automatic rollback |
 | D56 | 2026-12-29 | Checkout button disabled until P06; `QuantityStepper` shared (PDP + cart) | No dead link; rule of two |
+| D57 | 2026-12-29 | Payment port: no line items/return URLs, events keyed by `providerRef` only | Only Razorpay + COD exist; Stripe (P14) adds what it needs |
+| D58 | 2026-12-29 | Razorpay via REST `fetch`, no SDK | Three calls and two HMACs don't need a dependency |
+| D59 | 2026-12-29 | Online payment opens on the order page, not on `/checkout`; no `/checkout/cancel` route | One place for pay, retry, cancel and refresh; a GET cancel URL is only needed for redirect gateways |
+| D60 | 2026-12-29 | Cart emptied (ordered quantities) on confirmation, not on placement | Cancel/expiry need no cart restore |
+| D61 | 2026-12-29 | Checkout sends `expectedTotal`; mismatch refuses the order | Buyer is never charged a price they didn't see |
+| D62 | 2026-12-29 | A cart with an unpaid order is sent to that order from `/checkout` | Its reservation would otherwise show the items as sold out |
 
 ---
 
@@ -985,7 +989,7 @@ Test DB: the dev Supabase project from `.env` is disposable (`pnpm db:reset` wit
 - `words.ts`: `amountInWordsINR(paise)` → `Rupees One Lakh Twenty-Three Thousand Four Hundred Fifty-Six and Fifty Paise Only` (lakh/crore system) for invoices.
 
 ### §18.3 Tax engine (`src/modules/tax/`)
-Pure functions, no DB. `engine.ts` exports `resolveTaxClass(product, config)`, `calculateLineTax({ unitPrice, quantity, discountPerUnit, taxClass, placeOfSupply, config })`, `splitGst(taxPaise, intraState)`, `calculateChargeTax(amount, lineRates, config)` (shipping/COD fee).
+Pure functions, no DB. `engine.ts` exports `isGstCharged(config)`, `resolveTaxClass(product, config)`, `calculateLineTax({ unitPrice, quantity, discountAmount, taxClass, placeOfSupply, config })`, `splitGst(taxPaise, intraState)`, `calculateChargeTax({ amount, lineRates, placeOfSupply, config })` (shipping/COD fee).
 
 | Rule | Detail |
 |------|--------|
@@ -1004,7 +1008,7 @@ Pure functions, no DB. `engine.ts` exports `resolveTaxClass(product, config)`, `
 > Example rates in `site.config.ts` follow the Sept-2025 GST rationalisation (apparel & footwear: 5% up to ₹2,500 per unit, 18% above). **Verify with a CA before launch**; changing them is config-only and affects new orders only.
 
 ### §18.4 Invoices & credit notes
-- **Tax invoice** issued when an order first becomes `confirmed`: number `${invoicePrefix}/${fy}/${seq6}` (e.g. `SN/26-27/000123`, ≤ 16 chars), from `document_sequences` with `SELECT … FOR UPDATE` inside the TX (gap-free, unique per FY).
+- **Tax invoice** issued when an order first becomes `confirmed`: number `${invoicePrefix}/${fy}/${seq6}` (e.g. `SN/26-27/000123`, ≤ 16 chars), from `document_sequences` with an `INSERT … ON CONFLICT DO UPDATE` inside the TX (the counter row stays locked: gap-free, unique per FY).
 - **Credit note** on every refund (cancel after payment, return, partial refund): `${invoicePrefix}C/${fy}/${seq6}`; stores reversed taxable value and taxes pro-rata to refunded items.
 - Document content: seller legal name, address, GSTIN, buyer name/address/GSTIN (if B2B), place of supply (state name + code), invoice no/date (IST), per item: description, HSN, qty, unit price, discount, taxable value, rate, CGST/SGST or IGST, total; shipping/COD fee lines; totals; amount in words; "Bill of Supply" variant if unregistered; signature line (`legal.businessName`).
 - Rendered by shared `InvoiceDocument` / `CreditNoteDocument` (§19); printable HTML (browser "Save as PDF"). Server PDF generation is out of scope v1.
@@ -1023,7 +1027,10 @@ Pure functions, no DB. `engine.ts` exports `resolveTaxClass(product, config)`, `
 
 | Path | Exports | Use for | Phase |
 |------|---------|---------|-------|
-| `lib/utils.ts` | `cn`, `slugify`, `humanize`, `absoluteUrl` | classNames, slugs, labels from keys, absolute links | 00, 03 |
+| `lib/utils.ts` | `cn`, `slugify`, `humanize`, `absoluteUrl`, `withoutKeys` | classNames, slugs, labels from keys, absolute links, copies without fields | 00, 03, 06 |
+| `lib/price-summary.ts` | `priceSummary` | Price breakdown rows + "Includes ₹X GST" (checkout, order page, emails) | 06 |
+| `lib/address.ts` | `addressLines` | Printable address lines | 06 |
+| `lib/safely.ts` | `safely` | Wrap client server-action calls: network failures become `{ok:false}`; redirects pass | 05, 06 |
 | `lib/money.ts` | `formatMoney`, `toMinor`, `fromMinor`, `percentOff` | All money display/convert; MRP % off | 00 |
 | `lib/datetime.ts` | `formatDate`, `formatDayMonth`, `formatDateTime`, `formatRelative`, `startOfDayInTz`, `financialYear`, `addDaysInTz` | All date display & IST day math | 00, 04 |
 | `lib/color.ts` | `buildThemeCss`, `luminance`, `readableTextColor` | Theme CSS vars, contrast | 00 |
@@ -1040,7 +1047,7 @@ Pure functions, no DB. `engine.ts` exports `resolveTaxClass(product, config)`, `
 | `modules/auth/session.ts` 🔒 | `getSession`, `requireUser`, `requireRole`, `requireStaff` | Protecting pages | 02, 03 |
 | `modules/auth/roles.ts`, `next-path.ts` | `hasRole`, `safeNextPath`, `signInPath` | Role checks, safe redirects | 02 |
 | `lib/list-params.ts` | `parseListParams`, `firstParam` | URL list state (search/sort/page) | 03 |
-| `lib/db-helpers.ts` 🔒 | `paginate`, `contains`, `uniqueViolation`, `orNotFound`; later `nextDocumentNumber`, `decrementIfAvailable` | Pagination, safe `ilike`, duplicate-key errors, 404 on lookups; FY sequences, conditional stock/usage updates | 03, 06 |
+| `lib/db-helpers.ts` 🔒 | `paginate`, `contains`, `uniqueViolation`, `orNotFound`, `nextDocumentNumber`, `decrementIfAvailable` | Pagination, safe `ilike`, duplicate-key errors, 404 on lookups; FY document numbers, conditional stock updates | 03, 06 |
 | `lib/cache-tags.ts` | `tags.*` | Cache tags | 03 |
 | `lib/storage-keys.ts` | `productImageKey`, `categoryImageKey`, `bannerImageKey`, `sizeChartImageKey`, `returnImageKey` | Storage keys | 01 |
 | `lib/images.ts` 🔒 | `processImageUpload` | Validate + WebP convert uploads | 01 |
@@ -1048,14 +1055,15 @@ Pure functions, no DB. `engine.ts` exports `resolveTaxClass(product, config)`, `
 | `adapters/storage` 🔒 | `getStorage`, `getLocalStorage` | File storage | 01 |
 | `adapters/email` 🔒 | `getEmail` | Sending email | 01 |
 | `adapters/shipping` 🔒 | `getShipping` | Serviceability and rates | 04 |
+| `adapters/payment` 🔒 | `getPayment`, `getEnabledPayments` | Creating, verifying and refunding payments | 06 |
 | `lib/rate-limit.ts` 🔒 | `rateLimit` | Throttling | 12 |
 
 **Domain engines (pure)**
 
 | Path | Exports | Use for | Phase |
 |------|---------|---------|-------|
-| `modules/tax/engine.ts` | `resolveTaxClass`, `calculateLineTax`, `splitGst`, `calculateChargeTax`, `reverseTax` | All tax math (§18.3), credit-note reversal | 06, 07 |
-| `modules/checkout/pricing.ts` | `calculateTotals`, `allocateDiscount` | Cart/checkout/order totals | 06 |
+| `modules/tax/engine.ts` | `isGstCharged`, `resolveTaxClass`, `calculateLineTax`, `splitGst`, `calculateChargeTax` (`reverseTax` in P07) | All tax math (§18.3), credit-note reversal | 06, 07 |
+| `modules/checkout/pricing.ts` | `calculateTotals`, `allocateDiscount`, `shippingCharge` | Cart/checkout/order totals | 06 |
 | `modules/orders/state.ts` | `canTransition`, `nextActions` | Order status UI + guards | 06 |
 | `modules/returns/state.ts` | `canTransition` | Return status | 07 |
 | `modules/catalog/variants.ts` | `generateVariants`, `resolveVariant`, `availableSizesForColor`, `isAvailable`, `variantTitle`, `buildSku` | Admin matrix, PDP picker, cart | 03, 04 |
@@ -1086,4 +1094,4 @@ Pure functions, no DB. `engine.ts` exports `resolveTaxClass(product, config)`, `
 
 **Email building blocks — `src/emails/components/`:** `EmailLayout`, `EmailButton` (P01), `OrderItemsTable`, `AddressBlock` (P06).
 
-**Test helpers — `tests/helpers/`:** `makeConfig(overrides)` / `withConfig(overrides, load)` in `config.ts` (P00), `localEnv` (`.env` values for contract tests, P01), `withTestDb` / `testDatabaseUrl` in `db.ts` (integration tests, P02), `factories.ts` (`createProduct`, `createVariant`, `createUser`, `createOrder`); port suites in `tests/contracts/` (email, storage P01; shipping P04).
+**Test helpers — `tests/helpers/`:** `makeConfig(overrides)` / `withConfig(overrides, load)` in `config.ts` (P00), `localEnv` (`.env` values for contract tests, P01), `withTestDb` / `testDatabaseUrl` in `db.ts` (integration tests, P02); port suites in `tests/contracts/` (email, storage P01; shipping P04; payment P06).

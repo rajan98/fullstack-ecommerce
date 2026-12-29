@@ -19,7 +19,7 @@ Guest and user carts, mini-cart drawer and `/cart`, merged on sign-in.
 
 **Add an "Add to cart" button** → `<AddToCartButton variantId={…}>`; it opens the drawer and focus returns to the button on close (`openCartDrawer`).
 
-**Checkout (P06)** → `validateForCheckout(await getCurrentCartId())` returns the view or throws; after an order, `clearCart(cartId)`. Price totals with the pricing engine (§11.1); cart `subtotal` is display only. Replace `CheckoutButton` with a link.
+**Checkout** → [checkout.md](checkout.md). It reads the cart with `validateForCheckout`; on confirmation `removeOrderedItems` takes the ordered quantities out.
 
 **New cart change** → service function (lock with `lockCart`, filter lines by cart id) → schema → action ending in `updated(cartId)` → `CartChange` in `view.ts` if it should be optimistic.
 
@@ -37,6 +37,6 @@ Guest and user carts, mini-cart drawer and `/cart`, merged on sign-in.
 
 - Only server actions may create a cart (`getCurrentCartId({ create: true })`): cookies can't be set while rendering.
 - Actions call `refresh()` so the header badge and `/cart` re-render; no client copy of the cart.
-- Wrap client calls of cart actions in `safely()`: a network failure rejects the promise and, inside a transition, would show the error page.
+- Wrap client calls of cart actions in `safely()` (`src/lib/safely.ts`): a network failure rejects the promise and, inside a transition, would show the error page.
 - The merge hook runs for password, Google and email-verification sign-ins; sign-in/out already reload the page.
 - Guest carts older than 30 days aren't deleted yet — **TODO (P12)** `/api/cron/cleanup` using `carts.updated_at`.

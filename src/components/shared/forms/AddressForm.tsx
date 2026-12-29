@@ -2,7 +2,7 @@
 
 /**
  * Address fields used by the account, checkout and admin. The parent owns the form:
- * <AddressForm control={form.control} />
+ * <AddressForm control={form.control} />, or with `prefix` for a nested object.
  */
 import type { Control, FieldPath, FieldValues } from 'react-hook-form';
 import { config } from '@/config';
@@ -12,11 +12,17 @@ import { GstinInput, PhoneInput, PincodeInput, StateSelect } from './IndiaInputs
 
 export function AddressForm<T extends FieldValues>({
   control,
+  prefix,
+  extras = true,
 }: {
   control: Control<T, unknown, unknown>;
+  /** Object holding the fields, e.g. "shippingAddress". */
+  prefix?: string;
+  /** Show the address-book fields (label and GSTIN). */
+  extras?: boolean;
 }) {
   const isIndia = config.localization.country === 'IN';
-  const at = (name: keyof AddressInput) => name as FieldPath<T>;
+  const at = (name: keyof AddressInput) => (prefix ? `${prefix}.${name}` : name) as FieldPath<T>;
 
   return (
     <div className="grid gap-4 sm:grid-cols-2">
@@ -61,8 +67,10 @@ export function AddressForm<T extends FieldValues>({
       ) : (
         <FormInput control={control} name={at('stateCode')} label="State / region" />
       )}
-      <FormInput control={control} name={at('label')} label="Label, e.g. Home (optional)" />
-      {isIndia && (
+      {extras && (
+        <FormInput control={control} name={at('label')} label="Label, e.g. Home (optional)" />
+      )}
+      {extras && isIndia && (
         <div className="sm:col-span-2">
           <GstinInput
             control={control}

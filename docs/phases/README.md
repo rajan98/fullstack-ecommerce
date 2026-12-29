@@ -13,7 +13,7 @@
 | 03 | [Admin panel & fashion catalog management](phase-03-admin-catalog.md) | done | 02 | §3, §7, §13, §14 |
 | 04 | [Storefront, search, SEO & pincode check](phase-04-storefront.md) | done | 03 | §6.4, §8, §13, §14 |
 | 05 | [Cart](phase-05-cart.md) | done | 04 | §7, §9 |
-| 06 | [Checkout, GST, Razorpay + COD, order creation](phase-06-checkout-payments.md) | not-started | 05 | §6.2, §11, §12, §18 |
+| 06 | [Checkout, GST, Razorpay + COD, order creation](phase-06-checkout-payments.md) | done | 05 | §6.2, §11, §12, §18 |
 | 07 | [Order management, GST invoices, returns & exchanges](phase-07-orders.md) | not-started | 06 | §12, §18.4 |
 | 08 | [Shipping integration: Shiprocket (ships disabled)](phase-08-shipping-shiprocket.md) | not-started | 07 | §6.4 |
 | 09 | [Optional features I: wishlist, reviews, recently viewed, back-in-stock](phase-09-engagement-features.md) | not-started | 07 | §5 |

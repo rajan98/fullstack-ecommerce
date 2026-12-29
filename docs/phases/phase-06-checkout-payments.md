@@ -2,7 +2,7 @@
 
 | Status | Depends on | Skills | Spec sections |
 |--------|------------|--------|---------------|
-| not-started | 05 | `implement-phase`, `db-schema-change`, `add-provider-adapter`, `shared-code` | §3 (`tax`, `payments`, `shipping`), §6.2, §6.4, §7.2 (Orders), §11, §12, §18, §19 |
+| done | 05 | `implement-phase`, `db-schema-change`, `add-provider-adapter`, `shared-code` | §3 (`tax`, `payments`, `shipping`), §6.2, §6.4, §7.2 (Orders), §11, §12, §18, §19 |
 
 ## Goal
 
@@ -84,16 +84,16 @@ Modify: `src/config/env.ts`, `.env.example`, cart service (clear/restore), `noti
 
 ## Acceptance criteria
 
-- [ ] COD order: places, stock decremented, order `confirmed`/`payment pending`, COD fee applied, invoice number issued, emails sent, cart cleared.
-- [ ] COD hidden/disabled when `payments.cod.enabled=false`, outside min/max, or PIN not COD-serviceable.
-- [ ] Razorpay test-mode order: Checkout.js → pay (test UPI/card) → client verification → `confirmed`/`paid`; webhook replay does nothing (idempotent); tampered signature rejected.
-- [ ] Razorpay modal dismissed → retry works; cancel → order `cancelled`, stock restored, items back in cart; unpaid order auto-cancels after TTL.
-- [ ] Setting `payments.razorpay.enabled=false` removes it from checkout with no code changes.
-- [ ] GST: Karnataka seller + Karnataka address → CGST+SGST; Maharashtra address → IGST; order items store HSN, rate, taxable value, taxes; totals reconcile to the paisa.
-- [ ] Invoice numbers `SN/26-27/000001…` are unique and gap-free under concurrency, reset per FY (IST).
-- [ ] Concurrent purchase of last unit: exactly one succeeds.
-- [ ] Tampering with client totals/prices has no effect.
-- [ ] Guest checkout hidden/blocked when `features.guestCheckout=false`.
+- [x] COD order: places, stock decremented, order `confirmed`/`payment pending`, COD fee applied, invoice number issued, emails sent, cart cleared.
+- [x] COD hidden/disabled when `payments.cod.enabled=false`, outside min/max, or PIN not COD-serviceable.
+- [ ] Razorpay test-mode order: Checkout.js → pay (test UPI/card) → client verification → `confirmed`/`paid`; webhook replay does nothing (idempotent); tampered signature rejected. _(signatures, webhook mapping and idempotency are tested; a real payment needs the owner's test keys)_
+- [ ] Razorpay modal dismissed → retry works; cancel → order `cancelled`, stock restored, items back in cart; unpaid order auto-cancels after TTL. _(cancel and expiry verified; dismiss → retry needs test keys)_
+- [x] Setting `payments.razorpay.enabled=false` removes it from checkout with no code changes.
+- [x] GST: Karnataka seller + Karnataka address → CGST+SGST; Maharashtra address → IGST; order items store HSN, rate, taxable value, taxes; totals reconcile to the paisa.
+- [x] Invoice numbers `SN/26-27/000001…` are unique and gap-free under concurrency, reset per FY (IST).
+- [x] Concurrent purchase of last unit: exactly one succeeds.
+- [x] Tampering with client totals/prices has no effect.
+- [x] Guest checkout hidden/blocked when `features.guestCheckout=false`.
 
 ## Tests
 
@@ -115,3 +115,18 @@ Write tax/engine.ts, pricing.ts and state.ts with tests FIRST, then services, th
 ## Implementation notes
 
 _Owner note (2026-12-29): no Razorpay credentials yet. Build the Razorpay adapter and checkout fully, but keep `payments.razorpay.enabled: false` in `site.config.ts`; the owner will add `RAZORPAY_*` keys and test later. Verify with signature unit tests (known vectors) and COD end-to-end._
+
+Built 2026-12-29. How it works: [docs/specs/checkout.md](../specs/checkout.md).
+
+**Deviations** (specs §17 D57–D62)
+- No `/checkout/cancel` route (cancel is an action); the Razorpay widget opens on the order page.
+- Cart lines are removed on confirmation, not placement.
+- Port: no `lineItems`/return URLs; events keyed by `providerRef`. Razorpay via `fetch`.
+- `getAvailableShippingMethods` returns raw amounts; `pricing.ts` applies `freeOver`.
+- `nextActions()` returns target statuses. `order_events` and transition actor/reason come in P07.
+- No state autofill from PIN (manual shipping has no PIN → state data).
+
+**Follow-ups**
+- P07: handle `refund.succeeded`, refund payments that arrive for cancelled orders (logged today), credit notes.
+- P10: pass `discount` into both quote and order pricing.
+- Go-live: set `tax.gst.gstin` and `CRON_SECRET`; Vercel Hobby can't run a 15-minute cron.

@@ -6,7 +6,10 @@ import { adminModule } from './admin/module';
 import { authModule } from './auth/module';
 import { cartModule } from './cart/module';
 import { catalogModule } from './catalog/module';
+import { checkoutModule } from './checkout/module';
 import { customersModule } from './customers/module';
+import { ordersModule } from './orders/module';
+import { shippingModule } from './shipping/module';
 
 export type ModuleManifest = {
   id: string;
@@ -21,6 +24,9 @@ export const modules: ModuleManifest[] = [
   adminModule,
   catalogModule,
   cartModule,
+  checkoutModule,
+  ordersModule,
+  shippingModule,
   customersModule,
   authModule,
 ];

@@ -11,6 +11,7 @@ const line = (id: string, overrides: Partial<CartLineData> = {}): CartLineData =
   brand: null,
   color: null,
   size: 'M',
+  imageKey: null,
   imageUrl: null,
   unitPrice: 50000,
   mrp: 80000,

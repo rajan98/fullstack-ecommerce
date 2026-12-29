@@ -99,7 +99,20 @@ export async function runChecks(): Promise<Check[]> {
   if (envOk) checks.push(...(await providerChecks()));
 
   const enabled = Object.entries(config.payments).filter(([, method]) => method.enabled);
-  checks.push({ name: 'Payments', status: 'ok', detail: enabled.map(([id]) => id).join(', ') });
+  const testKeys =
+    config.payments.razorpay.enabled && process.env.RAZORPAY_KEY_ID?.startsWith('rzp_test_');
+  checks.push({
+    name: 'Payments',
+    status: testKeys ? 'warn' : 'ok',
+    detail: `${enabled.map(([id]) => id).join(', ')}${testKeys ? ' (Razorpay TEST keys)' : ''}`,
+  });
+  if (!process.env.CRON_SECRET) {
+    checks.push({
+      name: 'CRON_SECRET',
+      status: 'warn',
+      detail: 'not set: unpaid orders are not expired automatically',
+    });
+  }
   if (config.tax.mode === 'gst' && !config.tax.gst.gstin) {
     checks.push({ name: 'GST', status: 'warn', detail: 'no GSTIN: orders carry no GST' });
   }

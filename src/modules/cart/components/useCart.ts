@@ -6,7 +6,7 @@ import { toast } from 'sonner';
 import type { ActionResult } from '@/core/types';
 import { changeCartItemSizeAction, removeCartItemAction, updateCartItemAction } from '../actions';
 import { applyChange, type CartChange, type CartView } from '../view';
-import { safely } from './safely';
+import { safely } from '@/lib/safely';
 
 export function useCart(serverCart: CartView) {
   const [cart, apply] = useOptimistic(serverCart, applyChange);

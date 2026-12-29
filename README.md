@@ -2,7 +2,7 @@
 
 Modular, white-label full-stack e-commerce built with Next.js, React, TypeScript, Postgres (Supabase) and pluggable cloud adapters. Launch profile: **India · clothing & footwear** (INR, IST, GST, Razorpay + COD, optional Shiprocket).
 
-> **Status:** Phases 00–05 (foundation through storefront and cart) done; checkout next. See [docs/phases/README.md](docs/phases/README.md).
+> **Status:** Phases 00–06 (foundation through checkout and payments) done; order management next. See [docs/phases/README.md](docs/phases/README.md).
 
 ## Highlights
 
@@ -43,3 +43,14 @@ pnpm dev                  # http://localhost:3000
 | `BETTER_AUTH_SECRET` | Your own random string: `node -e "console.log(require('crypto').randomBytes(32).toString('base64url'))"` |
 
 Razorpay and Resend are off by default (`site.config.ts`); add their keys and switch them on when ready. To preview the UI without credentials, set `SKIP_ENV_VALIDATION=1` before `pnpm dev`. `pnpm run doctor` checks the setup at any time.
+
+## Payments (Razorpay test mode)
+
+Checkout offers Cash on Delivery out of the box. To add online payments:
+
+1. In the Razorpay dashboard (**Test mode**), create API keys and put `RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET` and a self-chosen `RAZORPAY_WEBHOOK_SECRET` in `.env`.
+2. Turn on **automatic capture** (Account & Settings → Payment capture).
+3. Add a webhook to `https://<public-url>/api/webhooks/razorpay` with the same secret and events `payment.captured`, `order.paid`, `payment.failed`, `refund.processed`. Razorpay can't reach `localhost` and blocks some tunnel domains (e.g. `ngrok.io`); use a staging deploy or a tunnel such as zrok.
+4. Set `payments.razorpay.enabled: true` in `site.config.ts` and pay with Razorpay's test UPI ID or cards.
+
+To charge GST, set `tax.gst.gstin` in `site.config.ts`. Unpaid orders are cancelled by the cron in `vercel.json` (needs `CRON_SECRET`).

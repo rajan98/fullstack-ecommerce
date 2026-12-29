@@ -97,7 +97,7 @@ export function CartButton({ cart: serverCart }: { cart: CartView }) {
                     View cart
                   </Link>
                 </Button>
-                <CheckoutButton />
+                <CheckoutButton onClick={close} />
               </SheetFooter>
             </>
           )}

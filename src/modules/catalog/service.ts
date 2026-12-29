@@ -32,7 +32,7 @@ import {
 import { contains, paginate, uniqueViolation } from '@/lib/db-helpers';
 import type { ListParams } from '@/lib/list-params';
 import { logger } from '@/lib/logger';
-import { slugify } from '@/lib/utils';
+import { slugify, withoutKeys } from '@/lib/utils';
 import { createsCycle, flattenTree } from './category-tree';
 import type { CategoryInput, ProductInput, SizeChartInput, StockAdjustment } from './schemas';
 import { variantTitle } from './variants';
@@ -601,12 +601,6 @@ function firstFree(value: string, taken: Set<string>): string {
 }
 
 /** A row without its identity columns, ready to insert as a copy. */
-function withoutKeys<T extends object, K extends keyof T>(row: T, keys: K[]): Omit<T, K> {
-  const copy = { ...row };
-  for (const key of keys) delete copy[key];
-  return copy;
-}
-
 /** Draft copy with no stock; images are shared (files are only deleted when unused). */
 export async function duplicateProduct(id: string): Promise<string> {
   const source = await getProductForAdmin(id);

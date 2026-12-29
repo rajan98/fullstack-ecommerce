@@ -6,7 +6,7 @@ import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
 import { addToCartAction } from '../actions';
 import { openCartDrawer } from './drawer-store';
-import { safely } from './safely';
+import { safely } from '@/lib/safely';
 
 type Props = Omit<ComponentProps<typeof Button>, 'onClick'> & {
   variantId?: string;

@@ -12,6 +12,7 @@
 | [admin-and-catalog.md](admin-and-catalog.md) | Admin shell, DataTable, uploader, products/variants, categories, size charts, inventory | Phase 03 |
 | [storefront.md](storefront.md) | Public pages, filters, search, caching, product page, shipping check, SEO | Phase 04 |
 | [cart.md](cart.md) | Carts, guest cookie, sign-in merge, drawer and cart page | Phase 05 |
+| [checkout.md](checkout.md) | GST, pricing, checkout, COD/Razorpay, orders, webhooks, expiry, emails | Phase 06 |
 
 ## Writing a spec
 
