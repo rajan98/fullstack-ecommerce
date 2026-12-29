@@ -102,11 +102,14 @@ export const products = pgTable(
     ratingCount: integer('rating_count').notNull().default(0),
     seoTitle: text('seo_title'),
     seoDescription: text('seo_description'),
+    // Name (A); brand, tags, option values and audience (B); descriptions (C).
     // immutable_array_to_string comes from the first migration (array_to_string is only STABLE).
     searchVector: tsvector('search_vector').generatedAlwaysAs(
       (): SQL => sql`
         setweight(to_tsvector('simple', coalesce(${products.name}, '')), 'A') ||
         setweight(to_tsvector('simple', coalesce(${products.brand}, '') || ' ' || public.immutable_array_to_string(${products.tags}, ' ')), 'B') ||
+        setweight(jsonb_to_tsvector('simple', jsonb_path_query_array(${products.options}, '$[*].values[*].value'), '["string"]'), 'B') ||
+        setweight(to_tsvector('simple', case ${products.gender} when 'men' then 'men' when 'women' then 'women' when 'kids' then 'kids' when 'unisex' then 'unisex men women' else '' end), 'B') ||
         setweight(to_tsvector('simple', coalesce(${products.shortDescription}, '') || ' ' || coalesce(${products.description}, '')), 'C')`,
     ),
     ...timestamps,

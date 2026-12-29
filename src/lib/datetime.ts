@@ -17,6 +17,11 @@ export function formatDate(date: DateInput): string {
   return format(date, { day: 'numeric', month: 'short', year: 'numeric' });
 }
 
+/** e.g. "Fri, 3 Jan". */
+export function formatDayMonth(date: DateInput): string {
+  return format(date, { weekday: 'short', day: 'numeric', month: 'short' });
+}
+
 /** e.g. "29 Dec 2026, 4:30 pm". */
 export function formatDateTime(date: DateInput): string {
   return format(date, {

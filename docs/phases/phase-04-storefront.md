@@ -2,7 +2,7 @@
 
 | Status | Depends on | Skills | Spec sections |
 |--------|------------|--------|---------------|
-| not-started | 03 | `implement-phase`, `shared-code` | §6.4 (manual adapter), §8 (Storefront), §13, §14, §19 |
+| done | 03 | `implement-phase`, `shared-code` | §6.4 (manual adapter), §8 (Storefront), §13, §14, §19 |
 
 ## Goal
 
@@ -55,17 +55,17 @@ Modify: `catalog/service.ts`, `Header.tsx` (search), home page.
 
 ## Acceptance criteria
 
-- [ ] Only active products appear; archived/draft 404 on PDP.
-- [ ] Filters (gender, size, color, brand, price, discount, in-stock), sort, pagination all reflected in URL and work together; back button restores state.
-- [ ] Selecting a color swaps the gallery; sizes out of stock for that color are disabled; correct variant price/MRP/% off shown.
-- [ ] Size guide opens the product's (or category's) size chart.
-- [ ] Pincode checker validates PIN and shows delivery estimate in IST via the manual adapter.
-- [ ] Prices show `₹` with Indian grouping and "Inclusive of all taxes".
-- [ ] Search "navy shirt" returns relevant ranked results; suggestions appear in header.
-- [ ] `sitemap.xml`, `robots.txt`, JSON-LD validate (Rich Results test style).
-- [ ] Editing a product in admin reflects on storefront immediately (tag revalidation).
-- [ ] Mobile layout: 2-col grid, filter Sheet, usable gallery.
-- [ ] Lighthouse (local prod build) ≥ 90 performance/SEO/a11y on home, PLP, PDP.
+- [x] Only active products appear; archived/draft 404 on PDP.
+- [x] Filters (gender, size, color, brand, price, discount, in-stock), sort, pagination all reflected in URL and work together; back button restores state.
+- [x] Selecting a color swaps the gallery; sizes out of stock for that color are disabled; correct variant price/MRP/% off shown.
+- [x] Size guide opens the product's (or category's) size chart.
+- [x] Pincode checker validates PIN and shows delivery estimate in IST via the manual adapter.
+- [x] Prices show `₹` with Indian grouping and "Inclusive of all taxes".
+- [x] Search "navy shirt" returns relevant ranked results; suggestions appear in header.
+- [x] `sitemap.xml`, `robots.txt`, JSON-LD validate (Rich Results test style).
+- [x] Editing a product in admin reflects on storefront immediately (tag revalidation).
+- [x] Mobile layout: 2-col grid, filter Sheet, usable gallery.
+- [ ] Lighthouse (local prod build) ≥ 90 performance/SEO/a11y on home, PLP, PDP. — desktop 99–100 perf, a11y 100, SEO 92–100; **mobile perf 83–89** (P12).
 
 ## Tests
 
@@ -84,4 +84,14 @@ Read AGENTS.md, specs.md §6.4, §8 (Storefront), §13, §14, §19. Reuse shared
 
 ## Implementation notes
 
-_(implementer fills in)_
+How-to and rules: [docs/specs/storefront.md](../specs/storefront.md).
+
+- Reads are in `catalog/storefront.ts` (not `service.ts`) with `'use cache'` wrappers in `storefront-cache.ts` (D48).
+- Search uses a prefix `to_tsquery`, not `websearch_to_tsquery`; migration `0003` adds colors, sizes and gender to `search_vector` (D47).
+- `/products` has no category filter; category pages and chips do that. Gender filter includes unisex.
+- Best sellers is hidden until there are `sale` movements (**P06 must write them with `reference`**, and expire `tags.catalog` when stock changes).
+- Missing/archived products: not-found page with `noindex`, HTTP 200 (streaming, D49).
+- Lighthouse: inlined CSS and a system-font ₹ (D50). Mobile perf 83–89; rest of the gap is client JS → P12.
+- JSON-LD structure checked locally; run Google's Rich Results Test after deploying.
+- Add to cart is a stub (P05 replaces `addToCart` in `ProductDetails`).
+- New config key `shipping.methods[].etaDays`. Local `pnpm start` needs `CRON_SECRET`.

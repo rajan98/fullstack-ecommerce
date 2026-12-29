@@ -10,6 +10,7 @@
 | [data-and-adapters.md](data-and-adapters.md) | Database, migrations, scripts, storage & email adapters, health, demo data | Phase 01 |
 | [auth-and-accounts.md](auth-and-accounts.md) | Sign-in flows, roles, `defineAction`, account area, form kit | Phase 02 |
 | [admin-and-catalog.md](admin-and-catalog.md) | Admin shell, DataTable, uploader, products/variants, categories, size charts, inventory | Phase 03 |
+| [storefront.md](storefront.md) | Public pages, filters, search, caching, product page, shipping check, SEO | Phase 04 |
 
 ## Writing a spec
 

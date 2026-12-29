@@ -288,7 +288,7 @@ export default defineConfig({
     countries: ['IN'],
     rates: 'flat',                    // 'flat' (methods below) | 'provider' (live courier rates; needs providers.shipping ≠ 'manual')
     methods: [
-      { id: 'standard', label: 'Standard (4–7 days)', amount: 4900, freeOver: 99900 },
+      { id: 'standard', label: 'Standard (4–7 days)', amount: 4900, freeOver: 99900, etaDays: 7 },
       { id: 'express',  label: 'Express (1–3 days)',  amount: 14900 },
     ],
     pickup: { pincode: '560001', locationName: 'Primary' },
@@ -525,7 +525,8 @@ export interface ShippingProvider {
 }
 ```
 
-- **manual** (default): serviceable = valid PIN within `shipping.countries`; rates = `config.shipping.methods`; `createShipment` stores admin-entered carrier/AWB; `track` returns stored data; no webhook.
+- **manual** (default): serviceable = valid PIN within `shipping.countries`; rates = `config.shipping.methods` (amounts before `freeOver`, which the pricing engine applies; `etaDays` of the first method gives the estimate); `createShipment` stores admin-entered carrier/AWB; `track` returns stored data; no webhook.
+- P04 ships the port with `checkServiceability` + `getRates`; shipment, tracking and webhook methods are added in P07/P08.
 - **shiprocket** (P08): REST API, token cached in `integration_tokens`; rates only used when `shipping.rates = 'provider'`.
 - Factory: `getShipping()`.
 - Business code maps `ShipmentStatus` → order transitions (`delivered` ⇒ order `delivered`; `rto` ⇒ admin alert + order event).
@@ -554,7 +555,7 @@ export interface ShippingProvider {
 | Table | Columns |
 |-------|---------|
 | `categories` | id, parent_id→categories (null), name, slug (unique), description, image_key, product_type text null (default for new products), size_chart_id→size_charts null (default), position int, is_active bool, seo_title, seo_description, timestamps |
-| `products` | id, name, slug (unique), short_description, description (markdown), category_id→categories, brand, product_type text (key of `config.catalog.productTypes`), gender enum(`men`,`women`,`kids`,`unisex`) null, attributes jsonb (`{material:'Cotton',fit:'Regular',care:'Machine wash'}` — keys from product type), tax_class text null (overrides product type's class), hsn_code text null (overrides class HSN), size_chart_id→size_charts null, country_of_origin text, tags text[] (`non-returnable` blocks returns), status enum(`draft`,`active`,`archived`), is_featured bool, options jsonb `[{name:'Color',values:[{value:'Navy',swatch:'#1F2A44'}]},{name:'Size',values:[{value:'M'}]}]`, rating_avg numeric(2,1) default 0, rating_count int default 0, seo_title, seo_description, search_vector tsvector (generated: name A, brand+tags B, descriptions C; GIN), timestamps |
+| `products` | id, name, slug (unique), short_description, description (markdown), category_id→categories, brand, product_type text (key of `config.catalog.productTypes`), gender enum(`men`,`women`,`kids`,`unisex`) null, attributes jsonb (`{material:'Cotton',fit:'Regular',care:'Machine wash'}` — keys from product type), tax_class text null (overrides product type's class), hsn_code text null (overrides class HSN), size_chart_id→size_charts null, country_of_origin text, tags text[] (`non-returnable` blocks returns), status enum(`draft`,`active`,`archived`), is_featured bool, options jsonb `[{name:'Color',values:[{value:'Navy',swatch:'#1F2A44'}]},{name:'Size',values:[{value:'M'}]}]`, rating_avg numeric(2,1) default 0, rating_count int default 0, seo_title, seo_description, search_vector tsvector (generated: name A, brand+tags+option values+gender B, descriptions C; GIN), timestamps |
 | `product_variants` | id, product_id→products (cascade), sku (unique), title (e.g. `Navy / M`), option_values jsonb `{Color:'Navy',Size:'M'}` (GIN), price int (selling price, tax-inclusive when `pricesIncludeTax`), compare_at_price int null (**MRP**), cost_price int null, stock int default 0, weight_grams int null, is_default bool, position int, timestamps |
 | `product_images` | id, product_id→products (cascade), color text null (images per color value; null = all colors), storage_key, alt, position int, created_at |
 | `size_charts` [P01 table, P03 UI] | id, name, product_type, unit enum(`in`,`cm`), columns text[] (e.g. `Size, Chest, Length, Shoulder`), rows jsonb (`string[][]`), image_key null, notes, timestamps |
@@ -629,7 +630,7 @@ Legend: 🔓 public · 👤 signed-in · 🛠 staff/admin · 👑 admin only · 
 | Route | Purpose | Phase |
 |-------|---------|-------|
 | `/` 🔓 | Home: banners⚑ or config hero, shop-by-gender tiles, featured categories, featured, new arrivals, best sellers | 04 |
-| `/products` 🔓 | All products: filters (category, gender, product type, size, color, brand, price, discount %, in-stock), sort, pagination via searchParams | 04 |
+| `/products` 🔓 | All products: filters (gender, product type, size, color, brand, price, discount %, in-stock), sort, pagination via searchParams; categories via category pages | 04 |
 | `/categories/[...slug]` 🔓 | Category listing (same filters) + subcategories | 04 |
 | `/products/[slug]` 🔓 | PDP: color-aware gallery, color swatches, size selector + size guide, MRP/price/% off "inclusive of all taxes", pincode delivery check, add to cart, details/attributes, seller & origin info, reviews⚑, related, recently viewed⚑, notify-me⚑ | 04 |
 | `/search?q=` 🔓 | Full-text search results | 04 |
@@ -852,7 +853,7 @@ stateDiagram-v2
 - **Forms:** shadcn `field` + react-hook-form `Controller` (shadcn 4 has no `form` component).
 - **Fonts:** `src/config/fonts.ts` maps keys (`inter`, `poppins`, `manrope`, `dm-sans`) to `next/font/google` instances (next/font needs static calls).
 - **Breakpoints:** mobile-first; product grid 2 cols (mobile) → 3 (md) → 4 (lg).
-- **Storefront components:** `Header` (logo, gender/category nav, search, account, wishlist⚑, cart badge), `MobileNav` (Sheet), `Footer` (incl. legal: business name, grievance officer), `ProductCard` (image swaps to 2nd image on hover, color dots, MRP strike + % off), `ProductGrid`, `Price` (selling price, MRP strikethrough, `% off`, "Inclusive of all taxes" when `pricesIncludeTax`), `ColorSwatches`, `SizeSelector` (buttons; out-of-stock sizes struck through; "Only N left"), `SizeGuideDialog` (size chart table + image), `PincodeChecker`, `Gallery`, `QuantityStepper`, `CartDrawer`, `Rating`⚑, `Breadcrumbs`, `EmptyState`, `Pagination`, `FilterSidebar` (Sheet on mobile; size/color chips).
+- **Storefront components:** `Header` (logo, gender/category nav, search, account, wishlist⚑, cart badge), `MobileNav` (Sheet), `Footer` (incl. legal: business name, grievance officer), `ProductCard` (image swaps to 2nd image on hover, color dots, MRP strike + % off), `ProductGrid`, `Price` (selling price, MRP strikethrough, `% off`, "Inclusive of all taxes" when `pricesIncludeTax`), `ColorSwatches`, `SizeSelector` (buttons; out-of-stock sizes struck through), `SizeGuideDialog` (size chart table + image), `PincodeChecker`, `Breadcrumbs`, `EmptyState`, `Pagination`, `FilterSidebar` (Sheet on mobile; chips/swatches/checkboxes), `SortSelect`; catalog module: `ProductDetails` (quantity, "Only N left"), `Gallery`, `HeaderSearch`. Later: `CartDrawer`, `Rating`⚑.
 - **Admin components:** `AdminShell` (sidebar from registry, topbar, mobile sheet), `PageHeader`, `DataTable` (server-driven search/filters/sort/pagination via URL, bulk selection), `FormSection`, `ImageUploader` (drag/arrow reorder, alt text, color tag; stores keys), `ConfirmDialog`, `StatusBadge`, `KpiCard`, `Chart` (P11). Catalog-specific: `VariantEditor` (Color × Size stock matrix + variant table), `SizeChartEditor`.
 - **Documents:** printable `InvoiceDocument` / `CreditNoteDocument` / `PackingSlip` (A4, `@media print`), shared by admin and customer views.
 - **Formatting:** money only via `formatMoney` (₹, Indian digit grouping); dates only via `formatDate`/`formatDateTime` (IST, e.g. `29 Dec 2026, 4:30 pm`).
@@ -864,7 +865,7 @@ stateDiagram-v2
 ## §14 Caching & Performance
 
 - Cache tags defined only in `src/lib/cache-tags.ts`: `catalog`, `product:<id>`, `category:<id>`, `size-chart:<id>`, `banners`, `pages`, `page:<slug>`.
-- Storefront reads are cached with tags (use the caching API of the installed Next.js version); every admin mutation expires the matching tags in the action (`updateTag`, which also refreshes the admin page). Catalog mutations always expire `catalog`.
+- Storefront reads are cached with tags: `'use cache'` wrappers (`modules/catalog/storefront-cache.ts`, `cacheLife('hours')`), called only at request time so builds need no database. Every admin mutation expires the matching tags in the action (`updateTag`, which also refreshes the admin page). Catalog mutations always expire `catalog`.
 - Cart, checkout, account, admin: dynamic, uncached.
 - Images: `next/image` with `remotePatterns` from the active storage adapter's `publicHost`; uploads converted to WebP via `sharp`, max 2000px.
 - Targets: Lighthouse ≥ 90 (performance, a11y, SEO) on home, PLP, PDP.
@@ -953,6 +954,12 @@ Test DB: the dev Supabase project from `.env` is disposable (`pnpm db:reset` wit
 | D44 | 2026-12-29 | `serverActions.bodySizeLimit: '6mb'` | Image uploads (≤5 MB) go through actions |
 | D45 | 2026-12-29 | Duplicated products share image files | No copy step; files are deleted only when unreferenced |
 | D46 | 2026-12-29 | `react-markdown` + `rehype-sanitize` for descriptions | Safe rendering without raw HTML; reused by CMS pages |
+| D47 | 2026-12-29 | Search: prefix `to_tsquery` over a vector with colors/sizes/gender (not `websearch_to_tsquery`) | "navy shirt", partial words and plurals must work with the `simple` dictionary |
+| D48 | 2026-12-29 | Storefront reads split: `storefront.ts` (queries) + `storefront-cache.ts` (`use cache`) | Testable without Next; no DB at build |
+| D49 | 2026-12-29 | Missing products: not-found UI + `noindex`, HTTP 200 | Cache Components streams the shell first |
+| D50 | 2026-12-29 | `inlineCss` and system-font ₹ | Removes a render-blocking request and an 85 KB font file |
+| D51 | 2026-12-29 | `shipping.methods[].etaDays`; shipping port has serviceability + rates until P07 | Delivery estimate without parsing labels; no dead adapter methods |
+| D52 | 2026-12-29 | Gender filter includes unisex; "Best sellers" hidden until sales exist | Expected shopping behaviour; avoids a duplicate row |
 
 ---
 
@@ -1012,7 +1019,7 @@ Pure functions, no DB. `engine.ts` exports `resolveTaxClass(product, config)`, `
 |------|---------|---------|-------|
 | `lib/utils.ts` | `cn`, `slugify`, `humanize`, `absoluteUrl` | classNames, slugs, labels from keys, absolute links | 00, 03 |
 | `lib/money.ts` | `formatMoney`, `toMinor`, `fromMinor`, `percentOff` | All money display/convert; MRP % off | 00 |
-| `lib/datetime.ts` | `formatDate`, `formatDateTime`, `formatRelative`, `startOfDayInTz`, `financialYear`, `addDaysInTz` | All date display & IST day math | 00 |
+| `lib/datetime.ts` | `formatDate`, `formatDayMonth`, `formatDateTime`, `formatRelative`, `startOfDayInTz`, `financialYear`, `addDaysInTz` | All date display & IST day math | 00, 04 |
 | `lib/color.ts` | `buildThemeCss`, `luminance`, `readableTextColor` | Theme CSS vars, contrast | 00 |
 | `lib/india/states.ts` | `INDIAN_STATES`, `getStateByGstCode` | State selects, place of supply | 00 |
 | `lib/india/validators.ts` | `pincodeSchema`, `indianMobileSchema`, `gstinSchema`, `normalizeMobile` | Address/phone/GSTIN validation | 00 |
@@ -1021,7 +1028,7 @@ Pure functions, no DB. `engine.ts` exports `resolveTaxClass(product, config)`, `
 | `lib/logger.ts` | `logger` | Logging | 00 |
 | `config/features.ts` | `isEnabled`, `requireFeature`, `FeatureGate` | Feature flags | 00 |
 | `core/errors.ts` | `AppError`, `NotFoundError`, `ForbiddenError`, `UnauthorizedError`, `ValidationError`, `ConflictError`, `OutOfStockError` | Errors thrown by services | 00 |
-| `core/types.ts` | `ActionResult`, `Paginated`, `Role`, `NavItem`, `OrderAddress` | Shared domain types | 00 |
+| `core/types.ts` | `ActionResult`, `Paginated`, `Role`, `NavItem`, `ProductCardData`, `DeliveryEstimate`, `OrderAddress` | Shared domain types | 00, 04 |
 | `lib/action.ts` 🔒 | `defineAction` | Every mutation | 02 |
 | `lib/auth-client.ts` | `authClient` | Client-side auth calls | 02 |
 | `modules/auth/session.ts` 🔒 | `getSession`, `requireUser`, `requireRole`, `requireStaff` | Protecting pages | 02, 03 |
@@ -1034,6 +1041,7 @@ Pure functions, no DB. `engine.ts` exports `resolveTaxClass(product, config)`, `
 | `db/columns.ts` | `id`, `createdAt`, `timestamps`, `money` | Table columns | 01 |
 | `adapters/storage` 🔒 | `getStorage`, `getLocalStorage` | File storage | 01 |
 | `adapters/email` 🔒 | `getEmail` | Sending email | 01 |
+| `adapters/shipping` 🔒 | `getShipping` | Serviceability and rates | 04 |
 | `lib/rate-limit.ts` 🔒 | `rateLimit` | Throttling | 12 |
 
 **Domain engines (pure)**
@@ -1044,7 +1052,7 @@ Pure functions, no DB. `engine.ts` exports `resolveTaxClass(product, config)`, `
 | `modules/checkout/pricing.ts` | `calculateTotals`, `allocateDiscount` | Cart/checkout/order totals | 06 |
 | `modules/orders/state.ts` | `canTransition`, `nextActions` | Order status UI + guards | 06 |
 | `modules/returns/state.ts` | `canTransition` | Return status | 07 |
-| `modules/catalog/variants.ts` | `generateVariants`, `resolveVariant`, `availableSizesForColor`, `variantTitle`, `buildSku` | Admin matrix, PDP picker | 03 |
+| `modules/catalog/variants.ts` | `generateVariants`, `resolveVariant`, `availableSizesForColor`, `isAvailable`, `variantTitle`, `buildSku` | Admin matrix, PDP picker, cart | 03, 04 |
 | `modules/catalog/category-tree.ts` | `flattenTree`, `descendantIds`, `createsCycle` | Category menus and trees | 03 |
 
 **Hooks — `src/hooks/`**
@@ -1053,8 +1061,8 @@ Pure functions, no DB. `engine.ts` exports `resolveTaxClass(product, config)`, `
 |------|---------|-------|
 | `useActionForm.ts` | RHF + Zod + defineAction result → field errors + toast: `useActionForm({ schema, defaultValues, action })` | 02 |
 | `useAutoSlug.ts` | Fill a slug from a name on new records | 03 |
-| `useDebounce.ts` | Search, pincode input | 04 |
-| `useUrlState.ts` | Read/update searchParams (filters, tabs) | 04 |
+| `useDebounce.ts` | Value after it stops changing (search suggestions) | 04 |
+| `useUrlState.ts` | Update searchParams optimistically (filters, sort); resets `page` | 04 |
 
 **Components — `src/components/shared/`**
 
@@ -1065,9 +1073,10 @@ Pure functions, no DB. `engine.ts` exports `resolveTaxClass(product, config)`, `
 | `Markdown.tsx` | `Markdown` (sanitized markdown: descriptions, CMS) | 03 |
 | `admin/` | `PageHeader`, `DataTable`, `useSelection`, `FormSection`, `StatusBadge`, `ImageUploader`, `KpiCard`, `AdminSkeleton`, `DateRangePicker` (P11) | 03, 11 |
 | `../layout/SideNav.tsx` | `SideNav` (icon sidebar: admin and account) | 03 |
-| `storefront/` | `ProductCard`, `ProductGrid`, `Price`, `ColorSwatches`, `SizeSelector`, `SizeGuideDialog`, `PincodeChecker`, `Rating`, `Breadcrumbs`, `Pagination`, `EmptyState`, `JsonLd` | 04 |
+| `Pagination.tsx` | `Pagination` (admin tables and storefront listings) | 04 |
+| `storefront/` | `ProductCard`, `ProductGrid`, `Price`, `ColorSwatches`, `SizeSelector`, `SizeGuideDialog`, `PincodeChecker`, `FilterSidebar`, `SortSelect`, `Breadcrumbs`, `EmptyState`, `skeletons`, `JsonLd`; `Rating` (P09) | 04 |
 | `documents/` | `InvoiceDocument`, `CreditNoteDocument`, `PackingSlip` | 07 |
 
 **Email building blocks — `src/emails/components/`:** `EmailLayout`, `EmailButton` (P01), `OrderItemsTable`, `AddressBlock` (P06).
 
-**Test helpers — `tests/helpers/`:** `makeConfig(overrides)` / `withConfig(overrides, load)` in `config.ts` (P00), `localEnv` (`.env` values for contract tests, P01), `withTestDb` / `testDatabaseUrl` in `db.ts` (integration tests, P02), `factories.ts` (`createProduct`, `createVariant`, `createUser`, `createOrder`); port suites in `tests/contracts/` (P01–P06).
+**Test helpers — `tests/helpers/`:** `makeConfig(overrides)` / `withConfig(overrides, load)` in `config.ts` (P00), `localEnv` (`.env` values for contract tests, P01), `withTestDb` / `testDatabaseUrl` in `db.ts` (integration tests, P02), `factories.ts` (`createProduct`, `createVariant`, `createUser`, `createOrder`); port suites in `tests/contracts/` (email, storage P01; shipping P04).

@@ -11,7 +11,7 @@
 | 01 | [Database & provider adapters (storage, email)](phase-01-data-and-adapters.md) | done | 00 | §4, §6, §7 |
 | 02 | [Authentication, accounts & shared form kit](phase-02-auth-accounts.md) | done | 01 | §9, §10, §18.2 |
 | 03 | [Admin panel & fashion catalog management](phase-03-admin-catalog.md) | done | 02 | §3, §7, §13, §14 |
-| 04 | [Storefront, search, SEO & pincode check](phase-04-storefront.md) | not-started | 03 | §6.4, §8, §13, §14 |
+| 04 | [Storefront, search, SEO & pincode check](phase-04-storefront.md) | done | 03 | §6.4, §8, §13, §14 |
 | 05 | [Cart](phase-05-cart.md) | not-started | 04 | §7, §9 |
 | 06 | [Checkout, GST, Razorpay + COD, order creation](phase-06-checkout-payments.md) | not-started | 05 | §6.2, §11, §12, §18 |
 | 07 | [Order management, GST invoices, returns & exchanges](phase-07-orders.md) | not-started | 06 | §12, §18.4 |

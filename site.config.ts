@@ -116,8 +116,8 @@ export default defineConfig({
     countries: ['IN'],
     rates: 'flat', // 'flat' | 'provider'
     methods: [
-      { id: 'standard', label: 'Standard (4–7 days)', amount: 4900, freeOver: 99900 },
-      { id: 'express', label: 'Express (1–3 days)', amount: 14900 },
+      { id: 'standard', label: 'Standard (4–7 days)', amount: 4900, freeOver: 99900, etaDays: 7 },
+      { id: 'express', label: 'Express (1–3 days)', amount: 14900, etaDays: 3 },
     ],
     pickup: { pincode: '560001', locationName: 'Primary' },
     defaultParcel: { weightGrams: 500, lengthCm: 30, breadthCm: 25, heightCm: 5 },

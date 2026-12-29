@@ -1,4 +1,5 @@
 /** Pure variant logic: generation, SKUs, titles and size availability. Used by admin and PDP. */
+import { config } from '@/config';
 import type { ProductOption } from '@/db/schema/catalog';
 import { slugify } from '@/lib/utils';
 
@@ -100,4 +101,9 @@ export function availableSizesForColor<T extends { optionValues: OptionValues; s
   return variants
     .filter((v) => v.optionValues[SIZE] && (!color || v.optionValues[COLOR] === color))
     .map((v) => ({ size: v.optionValues[SIZE]!, stock: v.stock, variant: v }));
+}
+
+/** Can it be bought now? Follows the store's stock settings. */
+export function isAvailable(stock: number, inventory = config.commerce.inventory): boolean {
+  return !inventory.trackStock || inventory.allowBackorder || stock > 0;
 }

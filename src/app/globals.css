@@ -4,11 +4,22 @@
 
 @custom-variant dark (&:is(.dark *));
 
+/*
+ * Draw ₹ with a system font: otherwise that one sign makes the browser download the whole
+ * latin-ext font file (~85 KB) on every page with prices.
+ */
+@font-face {
+  font-family: 'Rupee';
+  src:
+    local('Segoe UI'), local('Roboto'), local('Helvetica Neue'), local('Noto Sans'), local('Arial');
+  unicode-range: U+20B9;
+}
+
 @theme inline {
   --color-background: var(--background);
   --color-foreground: var(--foreground);
-  --font-sans: var(--font-sans);
-  --font-heading: var(--font-sans);
+  --font-sans: 'Rupee', var(--font-sans);
+  --font-heading: 'Rupee', var(--font-sans);
   /* Store brand color (config.theme.colors.accent). shadcn's --accent stays neutral for hovers. */
   --color-brand-accent: var(--brand-accent);
   --color-brand-accent-foreground: var(--brand-accent-foreground);

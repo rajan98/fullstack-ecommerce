@@ -18,7 +18,7 @@ import {
 } from '@/components/ui/table';
 import type { Paginated } from '@/core/types';
 import type { ListParams } from '@/lib/list-params';
-import { cn } from '@/lib/utils';
+import { Pagination } from '@/components/shared/Pagination';
 import { FilterSelect } from './FilterSelect';
 import type { SelectOption } from '@/components/shared/forms/FormSelect';
 import { BulkActionBar, SelectionCheckbox, SelectionProvider } from './selection';
@@ -68,7 +68,6 @@ export function DataTable<T>({
     }
     return `${basePath}?${query}`;
   };
-  const pages = Math.max(1, Math.ceil(data.total / data.pageSize));
 
   return (
     <SelectionProvider>
@@ -176,32 +175,12 @@ export function DataTable<T>({
           </Table>
         </div>
 
-        <nav aria-label="Pagination" className="flex items-center justify-between text-sm">
-          <span className="text-muted-foreground">
-            {data.total} {data.total === 1 ? 'item' : 'items'} · page {data.page} of {pages}
-          </span>
-          <div className="flex gap-2">
-            {[
-              { label: 'Previous', page: data.page - 1, disabled: data.page <= 1 },
-              { label: 'Next', page: data.page + 1, disabled: data.page >= pages },
-            ].map((link) => (
-              <Button
-                key={link.label}
-                asChild={!link.disabled}
-                variant="outline"
-                size="sm"
-                disabled={link.disabled}
-                className={cn(link.disabled && 'pointer-events-none')}
-              >
-                {link.disabled ? (
-                  link.label
-                ) : (
-                  <Link href={href({ page: link.page })}>{link.label}</Link>
-                )}
-              </Button>
-            ))}
-          </div>
-        </nav>
+        <Pagination
+          page={data.page}
+          pageSize={data.pageSize}
+          total={data.total}
+          href={(page) => href({ page })}
+        />
       </div>
     </SelectionProvider>
   );

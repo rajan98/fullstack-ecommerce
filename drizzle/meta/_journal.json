@@ -22,6 +22,13 @@
       "when": 1798528113772,
       "tag": "0002_auth_and_addresses",
       "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "7",
+      "when": 1798531614339,
+      "tag": "0003_search_options",
+      "breakpoints": true
     }
   ]
 }

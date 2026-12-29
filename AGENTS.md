@@ -16,9 +16,9 @@ ShopNest — modular, white-label e-commerce app. Next.js (App Router) + React +
 
 | Item | Value |
 |------|-------|
-| Current phase | **Phase 04 not started** |
-| Last completed phase | 03 — Admin & catalog (2026-12-29) · [docs/specs/admin-and-catalog.md](docs/specs/admin-and-catalog.md) |
-| Next action | Implement [Phase 04](docs/phases/phase-04-storefront.md) using skill `implement-phase` |
+| Current phase | **Phase 05 not started** |
+| Last completed phase | 04 — Storefront (2026-12-29) · [docs/specs/storefront.md](docs/specs/storefront.md) |
+| Next action | Implement [Phase 05](docs/phases/phase-05-cart.md) using skill `implement-phase` |
 
 Razorpay is **disabled** (no credentials yet; build it in P06, keep it off). Email provider is `console`.
 
@@ -104,6 +104,7 @@ Without `.env`, run the UI with `SKIP_ENV_VALIDATION=1`. Next.js docs for the in
 | Change the DB schema | skill `db-schema-change` · specs §7 |
 | Add an admin list/form page | skill `admin-crud` · specs §13 · [docs/specs/admin-and-catalog.md](docs/specs/admin-and-catalog.md) |
 | Products, variants, stock rules | [docs/specs/admin-and-catalog.md](docs/specs/admin-and-catalog.md) · `src/modules/catalog/` |
+| Storefront pages, filters, search, caching, SEO | [docs/specs/storefront.md](docs/specs/storefront.md) · `src/modules/catalog/storefront*.ts` |
 | Find a route | specs §8 |
 | Write a server action | specs §9 · `src/lib/action.ts` |
 | Auth, roles, protected pages, forms | specs §10 · [docs/specs/auth-and-accounts.md](docs/specs/auth-and-accounts.md) |
@@ -141,6 +142,7 @@ Without `.env`, run the UI with `SKIP_ENV_VALIDATION=1`. Next.js docs for the in
 
 | Date | Phase | Change |
 |------|-------|--------|
+| 2026-12-29 | 04 | Storefront: home, listings + filters, category and product pages, search + suggestions, manual shipping (PIN check), SEO; search migration `0003` |
 | 2026-12-29 | 03 | Admin shell + shared admin kit (DataTable, ImageUploader…), categories, size charts, products with Color × Size variants, inventory adjustments; `react-markdown` |
 | 2026-12-29 | 02 | Better Auth + roles, auth pages, account (profile, addresses, security), `defineAction`, shared form kit, `create-admin` |
 | 2026-12-29 | 01 | Drizzle catalog schema + migrations, storage (Supabase/local) & email (console/Resend) adapters, seed/setup/doctor/reset, `/api/health`; Razorpay off |

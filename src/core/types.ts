@@ -13,6 +13,30 @@ export type Role = 'customer' | 'staff' | 'admin';
 /** A navigation link; icon is a lucide icon name, roles restrict visibility. */
 export type NavItem = { label: string; href: string; icon?: string; roles?: Role[] };
 
+/** A product as shown in storefront grids, rows and search suggestions. Prices in paise. */ export type ProductCardData =
+  {
+    id: string;
+    slug: string;
+    name: string;
+    brand: string | null;
+    image: { url: string; alt: string } | null;
+    hoverImageUrl: string | null;
+    price: number;
+    mrp: number | null;
+    colors: { value: string; swatch?: string }[];
+    inStock: boolean;
+    ratingAvg: number;
+    ratingCount: number;
+  };
+
+/** Answer of /api/shipping/serviceability. */
+export type DeliveryEstimate = {
+  serviceable: boolean;
+  codAvailable: boolean;
+  /** e.g. "Delivery by Fri, 3 Jan". */
+  etaText: string | null;
+};
+
 /** Address snapshot stored on an order (specs §7.2). */
 export type OrderAddress = {
   fullName: string;

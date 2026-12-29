@@ -48,6 +48,7 @@ Make the app production-grade: close security gaps, add rate limiting and header
 - Remove N+1 queries (batch with `inArray`).
 - Bundle check (`@next/bundle-analyzer`); keep client JS minimal (server components by default; Razorpay script only on checkout).
 - Lighthouse CI on home/PLP/PDP ≥ 90 (document results in implementation notes). Test on a throttled mid-range mobile profile (most Indian traffic is mobile).
+- Follow-up from P04: mobile perf is 83–89 (desktop 99+). Client bundles include Zod + the whole `site.config` (via client components importing `@/config`) — the main candidate to trim.
 
 ### 12.8 Accessibility
 - `@axe-core/playwright` on key pages: zero serious/critical violations.

@@ -10,9 +10,11 @@ const nextConfig: NextConfig = {
   // Stop `next dev` from writing its own instructions into AGENTS.md.
   agentRules: false,
   // authInterrupts enables forbidden() (403 pages). Server actions accept 5 MB image uploads.
+  // inlineCss: Tailwind's CSS is small; inlining it removes a render-blocking request.
   experimental: {
     agentUpgrade: false,
     authInterrupts: true,
+    inlineCss: true,
     serverActions: { bodySizeLimit: '6mb' },
   },
   images: {

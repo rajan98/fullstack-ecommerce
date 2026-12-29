@@ -185,6 +185,8 @@ const shippingMethod = z.object({
   label: text,
   amount: minorAmount,
   freeOver: minorAmount.optional(),
+  /** Calendar days to deliver, used for the delivery estimate. */
+  etaDays: z.number().int().positive().max(60).optional(),
 });
 
 const shipping = z.object({

@@ -1,10 +1,11 @@
 /** Storefront header: logo, category navigation and account actions. */
-import { Search, ShoppingBag, User } from 'lucide-react';
+import { ShoppingBag, User } from 'lucide-react';
 import Link from 'next/link';
 import { Suspense } from 'react';
 import { Button } from '@/components/ui/button';
 import { config } from '@/config';
 import { AccountMenu } from '@/modules/auth/components/AccountMenu';
+import { HeaderSearch } from '@/modules/catalog/components/storefront/HeaderSearch';
 import { Logo } from './Logo';
 import { MobileNav } from './MobileNav';
 import { ThemeToggle } from './ThemeToggle';
@@ -30,10 +31,7 @@ export function Header() {
         </nav>
         <div className="ml-auto flex items-center sm:gap-1">
           {config.theme.darkMode && <ThemeToggle />}
-          {/* Search (P04) and cart (P05) are placeholders for now. */}
-          <Button variant="ghost" size="icon" aria-label="Search">
-            <Search />
-          </Button>
+          <HeaderSearch />
           <Suspense
             fallback={
               <Button variant="ghost" size="icon" aria-label="Account" disabled>
@@ -43,6 +41,7 @@ export function Header() {
           >
             <AccountMenu />
           </Suspense>
+          {/* The cart arrives in P05. */}
           <Button variant="ghost" size="icon" aria-label="Cart">
             <ShoppingBag />
           </Button>
