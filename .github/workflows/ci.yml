@@ -12,7 +12,7 @@ jobs:
       # No real credentials in CI; the build only needs site.config.ts to be valid.
       SKIP_ENV_VALIDATION: '1'
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: pnpm/action-setup@v4
       - uses: actions/setup-node@v4
         with:
@@ -43,7 +43,7 @@ jobs:
       NEXT_PUBLIC_SITE_URL: http://localhost:3000
       CRON_SECRET: ci-only-cron-secret
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: pnpm/action-setup@v4
       - uses: actions/setup-node@v4
         with:
