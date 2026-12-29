@@ -16,9 +16,9 @@ ShopNest — modular, white-label e-commerce app. Next.js (App Router) + React +
 
 | Item | Value |
 |------|-------|
-| Current phase | **Phase 11 not started** |
-| Last completed phase | 10 — Coupons, newsletter, banners, CMS (2026-12-29) · [docs/specs/marketing.md](docs/specs/marketing.md) |
-| Next action | Implement [Phase 11](docs/phases/phase-11-dashboard-reports.md) using skill `implement-phase` |
+| Current phase | **Phase 12 not started** |
+| Last completed phase | 11 — Dashboard, reports, GST, audit (2026-12-29) · [docs/specs/reports.md](docs/specs/reports.md) |
+| Next action | Implement [Phase 12](docs/phases/phase-12-hardening.md) using skill `implement-phase` |
 
 **MVP checkpoint reached:** the store can sell, fulfil, refund and take returns. Razorpay and Shiprocket are **disabled** (no credentials yet; Shiprocket is untested against the live API). Email provider is `console`. No GSTIN set, so orders carry no GST.
 
@@ -76,7 +76,7 @@ Without `.env`, run the UI with `SKIP_ENV_VALIDATION=1`. Next.js docs for the in
 
 1. **No hardcoded branding/settings.** Name, logo, colors, currency, locale, timezone, tax rates, contact → `import { config } from '@/config'`.
 2. **Vendor SDKs/APIs only in `src/adapters/**`.** Business code uses `getStorage()`, `getPayment(id)`, `getEmail()`, `getShipping()`.
-3. **Mutations only via `defineAction`** in `src/modules/<m>/actions.ts` (validation + auth + feature check). Default auth is `'user'`; public actions must say `auth: 'public'`.
+3. **Mutations only via `defineAction`** in `src/modules/<m>/actions.ts` (validation + auth + feature check). Default auth is `'user'`; public actions must say `auth: 'public'`; staff/admin actions must say what to `audit`.
 4. **Reads via `service.ts`** (`import 'server-only'`). Pages/components never import `db` directly.
 5. **Money = integer paise; tax rates = basis points.** Format only with `formatMoney()`; dates only with `src/lib/datetime.ts` (IST). Never `toLocaleString()` directly.
 6. **Store storage keys, never URLs.** Build URLs with `getStorage().getPublicUrl(key)`.
@@ -116,6 +116,7 @@ Without `.env`, run the UI with `SKIP_ENV_VALIDATION=1`. Next.js docs for the in
 | Auth, roles, protected pages, forms | specs §10 · [docs/specs/auth-and-accounts.md](docs/specs/auth-and-accounts.md) |
 | Totals/GST/shipping math | specs §11, §18.3 · `src/modules/checkout/pricing.ts`, `src/modules/tax/engine.ts` |
 | Invoices / credit notes | specs §18.4 · `src/components/shared/documents/` |
+| Dashboard, reports, GST returns data, audit, product CSV | [docs/specs/reports.md](docs/specs/reports.md) · [docs/csv-format.md](docs/csv-format.md) |
 | Order / return statuses | specs §12 · `src/modules/orders/state.ts`, `src/modules/returns/state.ts` |
 | Dates / IST / financial year | specs §18.1 · `src/lib/datetime.ts` |
 | Cache tags | specs §14 · `src/lib/cache-tags.ts` |
@@ -148,6 +149,7 @@ Without `.env`, run the UI with `SKIP_ENV_VALIDATION=1`. Next.js docs for the in
 
 | Date | Phase | Change |
 |------|-------|--------|
+| 2026-12-29 | 11 | Admin dashboard, sales + GST reports with CSV, product CSV import/export, audit log, settings page, analytics (off); DB pipelining fix; migration `0010` |
 | 2026-12-29 | 10 | Coupons (checkout + GST), newsletter double opt-in + CSV, home banners carousel, CMS pages + contact form (seeded templates); migration `0009` |
 | 2026-12-29 | 09 | Optional modules: wishlist, reviews (moderation, ratings, fit), recently viewed, back-in-stock emails; `features-off` test; migration `0008` |
 | 2026-12-29 | 08 | Shiprocket adapter (off), courier booking/pickup/labels, `/admin/shipments`, tracking webhook + sync cron, `docs/shiprocket.md`; migration `0007` |

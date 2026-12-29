@@ -15,6 +15,9 @@ import { bookShipment, cancelShipment, schedulePickup } from './shipments';
 
 const STAFF: Role[] = ['staff', 'admin'];
 
+// Courier calls can partly succeed, so failures are audited too.
+const audit = (action: string) => ({ action, entityType: 'shipment', partial: true });
+
 /** Run one at a time (courier APIs are rate limited) and report every failure together. */
 async function each(ids: string[], task: (id: string) => Promise<void>) {
   const failures: string[] = [];
@@ -34,7 +37,7 @@ async function each(ids: string[], task: (id: string) => Promise<void>) {
 }
 
 export const bookShipmentAction = defineAction(
-  { schema: orderCourierSchema, auth: STAFF },
+  { schema: orderCourierSchema, auth: STAFF, audit: audit('shipment.book') },
   async ({ orderId, courierId }, { user }) => {
     try {
       await bookShipment(orderId, { courierId }, user!.id);
@@ -45,21 +48,21 @@ export const bookShipmentAction = defineAction(
 );
 
 export const bookShipmentsAction = defineAction(
-  { schema: bulkOrdersSchema, auth: STAFF },
+  { schema: bulkOrdersSchema, auth: STAFF, audit: audit('shipment.book_many') },
   async ({ orderIds }, { user }) => {
     await each(orderIds, (id) => bookShipment(id, {}, user!.id));
   },
 );
 
 export const schedulePickupsAction = defineAction(
-  { schema: shipmentIdsSchema, auth: STAFF },
+  { schema: shipmentIdsSchema, auth: STAFF, audit: audit('shipment.schedule_pickup') },
   async ({ shipmentIds }, { user }) => {
     await each(shipmentIds, (id) => schedulePickup(id, user!.id));
   },
 );
 
 export const cancelShipmentAction = defineAction(
-  { schema: shipmentIdSchema, auth: STAFF },
+  { schema: shipmentIdSchema, auth: STAFF, audit: audit('shipment.cancel') },
   async ({ shipmentId }, { user }) => {
     await cancelShipment(shipmentId, user!.id);
     refresh();

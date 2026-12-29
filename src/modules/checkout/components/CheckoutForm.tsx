@@ -24,6 +24,7 @@ import { GstinInput, PhoneInput } from '@/components/shared/forms/IndiaInputs';
 import { SubmitButton } from '@/components/shared/forms/SubmitButton';
 import { config } from '@/config';
 import { isEnabled } from '@/config/features';
+import { track } from '@/lib/analytics';
 import { formatDayMonth, addDaysInTz } from '@/lib/datetime';
 import { formatMoney } from '@/lib/money';
 import { priceSummary } from '@/lib/price-summary';
@@ -156,6 +157,7 @@ export function CheckoutForm({
   const shownBefore = useRef(false);
   const onShow = useEffectEvent(() => {
     if (shownBefore.current) void requote(selection);
+    else track('begin_checkout', { value: initialQuote.totals.total });
     shownBefore.current = true;
   });
   useEffect(() => onShow(), []);

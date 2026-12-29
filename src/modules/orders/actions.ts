@@ -35,8 +35,10 @@ import { findOrderByNumber, getOrder } from './service';
 
 const STAFF: Role[] = ['staff', 'admin'];
 
+const audit = (action: string, partial = false) => ({ action, entityType: 'order', partial });
+
 export const startProcessingAction = defineAction(
-  { schema: orderIdSchema, auth: STAFF },
+  { schema: orderIdSchema, auth: STAFF, audit: audit('order.process') },
   async ({ orderId }, { user }) => {
     await startProcessing(orderId, user!.id);
     refresh();
@@ -44,7 +46,7 @@ export const startProcessingAction = defineAction(
 );
 
 export const addTrackingAction = defineAction(
-  { schema: trackingSchema, auth: STAFF },
+  { schema: trackingSchema, auth: STAFF, audit: audit('order.add_tracking') },
   async ({ orderId, ...tracking }, { user }) => {
     await createShipmentForOrder(orderId, tracking, user!.id);
     refresh();
@@ -52,7 +54,7 @@ export const addTrackingAction = defineAction(
 );
 
 export const markDeliveredAction = defineAction(
-  { schema: orderIdSchema, auth: STAFF },
+  { schema: orderIdSchema, auth: STAFF, audit: audit('order.deliver') },
   async ({ orderId }, { user }) => {
     await markDelivered(orderId, user!.id);
     refresh();
@@ -60,7 +62,7 @@ export const markDeliveredAction = defineAction(
 );
 
 export const markCodPaidAction = defineAction(
-  { schema: orderIdSchema, auth: STAFF },
+  { schema: orderIdSchema, auth: STAFF, audit: audit('order.cod_paid') },
   async ({ orderId }, { user }) => {
     await markCodPaid(orderId, user!.id);
     refresh();
@@ -68,7 +70,7 @@ export const markCodPaidAction = defineAction(
 );
 
 export const addNoteAction = defineAction(
-  { schema: noteSchema, auth: STAFF },
+  { schema: noteSchema, auth: STAFF, audit: audit('order.note') },
   async ({ orderId, message }, { user }) => {
     await addNote(orderId, message, user!.id);
     refresh();
@@ -76,7 +78,7 @@ export const addNoteAction = defineAction(
 );
 
 export const adminCancelOrderAction = defineAction(
-  { schema: cancelSchema, auth: STAFF },
+  { schema: cancelSchema, auth: STAFF, audit: audit('order.cancel', true) },
   async ({ orderId, reason }, { user }) => {
     const order = await getOrder(orderId);
     if (owesRefund(order) && !hasRole(user!, ['admin'])) {
@@ -93,7 +95,7 @@ export const adminCancelOrderAction = defineAction(
 );
 
 export const refundOrderAction = defineAction(
-  { schema: refundSchema, auth: ['admin'] },
+  { schema: refundSchema, auth: ['admin'], audit: audit('order.refund') },
   async ({ orderId, ...input }, { user }) => {
     await refundOrder(orderId, { ...input, actorId: user!.id });
     refresh();

@@ -11,13 +11,15 @@ import * as service from './service';
 
 const STAFF: Role[] = ['staff', 'admin'];
 
+const audit = (action: string) => ({ action, entityType: 'page' });
+
 const expire = (...slugs: string[]) => {
   updateTag(tags.pages);
   for (const slug of new Set(slugs)) updateTag(tags.page(slug));
 };
 
 export const createPageAction = defineAction(
-  { schema: pageSchema, auth: STAFF, feature: 'cmsPages' },
+  { schema: pageSchema, auth: STAFF, feature: 'cmsPages', audit: audit('page.create') },
   async (data) => {
     const id = await service.createPage(data);
     expire(data.slug);
@@ -26,7 +28,7 @@ export const createPageAction = defineAction(
 );
 
 export const updatePageAction = defineAction(
-  { schema: pageUpdateSchema, auth: STAFF, feature: 'cmsPages' },
+  { schema: pageUpdateSchema, auth: STAFF, feature: 'cmsPages', audit: audit('page.update') },
   async ({ id, ...data }) => {
     expire(await service.updatePage(id, data), data.slug);
     return { id };
@@ -34,7 +36,7 @@ export const updatePageAction = defineAction(
 );
 
 export const deletePageAction = defineAction(
-  { schema: pageIdSchema, auth: STAFF, feature: 'cmsPages' },
+  { schema: pageIdSchema, auth: STAFF, feature: 'cmsPages', audit: audit('page.delete') },
   async ({ id }) => {
     expire(await service.deletePage(id));
   },

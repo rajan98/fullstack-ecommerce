@@ -30,11 +30,16 @@ export default function ProductsPage({ searchParams }: PageProps<'/admin/product
       <PageHeader
         title="Products"
         actions={
-          <Button asChild>
-            <Link href="/admin/products/new">
-              <Plus /> New product
-            </Link>
-          </Button>
+          <>
+            <Button asChild variant="outline">
+              <Link href="/admin/products/import">Import / export</Link>
+            </Button>
+            <Button asChild>
+              <Link href="/admin/products/new">
+                <Plus /> New product
+              </Link>
+            </Button>
+          </>
         }
       />
       <Suspense fallback={<AdminSkeleton />}>

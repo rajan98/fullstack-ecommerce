@@ -621,7 +621,7 @@ On any new session (Better Auth `hooks.after`) the guest cart is moved into the 
 
 | Table | Columns |
 |-------|---------|
-| `audit_logs` [P11] | id, actor_id text, action, entity_type, entity_id, changes jsonb, ip, created_at |
+| `audit_logs` [P11] | id, actor_id text (no FK), action, entity_type, entity_id null, changes jsonb (trimmed input, secrets hidden), ip, created_at |
 | `rate_limits` [P12] | key text PK, count int, window_start timestamptz |
 
 ---
@@ -668,7 +668,8 @@ Legend: 🔓 public · 👤 signed-in · 🛠 staff/admin · 👑 admin only · 
 | `/admin/customers` 👑, `/[id]` | 07 |
 | `/admin/reviews` ⚑ | 09 |
 | `/admin/coupons` 👑⚑, `/admin/banners`⚑, `/admin/pages`⚑, `/admin/newsletter`⚑ | 10 |
-| `/admin/reports`, `/admin/reports/gst` 👑 | 11 |
+| `/admin/reports` 🛠, `/admin/reports/gst` 👑 | 11 |
+| `/admin/products/import` (CSV) 🛠 | 11 |
 | `/admin/audit-log` 👑, `/admin/settings` 👑 (read-only config + provider health) | 11 |
 
 **API `/api`**
@@ -682,6 +683,7 @@ Legend: 🔓 public · 👤 signed-in · 🛠 staff/admin · 👑 admin only · 
 | `/api/webhooks/[provider]` | Payment webhooks → `getPayment(provider).parseWebhook()` (`razorpay`) | 06 |
 | `/api/webhooks/shipping` | Courier tracking webhook → `getShipping().parseWebhook()` (path may not contain `shiprocket`/`sr`/`kr`) | 08 |
 | `/api/admin/shipments/label?ids=` 🔐staff | Redirect to the courier's label PDF | 08 |
+| `/api/admin/export/[report]` 🔐staff (GST: admin) | CSV: sales reports, GST sections, products | 11 |
 | `/api/cron/expire-orders` | Cancel expired `pending_payment` orders, restock (Bearer `CRON_SECRET`) | 06 |
 | `/api/cron/sync-shipments` | Poll tracking for active shipments (webhook fallback) | 08 |
 | `/api/cron/cleanup` | Delete stale guest carts (>30d), old rate-limit rows | 12 |
@@ -706,7 +708,9 @@ export function defineAction<S extends z.ZodTypeAny, T>(
 ): (input: unknown) => Promise<ActionResult<T>>;
 ```
 
-`defineAction` order: feature check → auth/role check → rate limit → Zod `safeParse` (→ `fieldErrors`) → handler → map `AppError` to `{ok:false}`; unknown errors are logged and return a generic message. Default `auth` is `'user'` (secure by default; public must be explicit).
+`defineAction` order: feature check → auth/role check → rate limit → Zod `safeParse` (→ `fieldErrors`) → handler → audit → map `AppError` to `{ok:false}`; unknown errors are logged and return a generic message. Default `auth` is `'user'` (secure by default; public must be explicit).
+
+**Audit:** role-restricted actions (`auth: Role[]`) must pass `audit: { action, entityType, partial? } | false` (type error otherwise). After success an `audit_logs` row records actor, IP, entity id and the trimmed input; `partial` also records failures. A failed audit write never fails the action.
 
 ```ts
 // src/modules/catalog/actions.ts
@@ -1006,6 +1010,12 @@ Test DB: the dev Supabase project from `.env` is disposable (`pnpm db:reset` wit
 | D85 | 2026-12-29 | Newsletter confirm/unsubscribe need a button press | Mail scanners open links |
 | D86 | 2026-12-29 | Banners are cached; their dates are checked per request | Schedules take effect on time without a cron |
 | D87 | 2026-12-29 | CMS page templates are seeded by slug (`db:seed`), not migrated | Content belongs to the store owner |
+| D88 | 2026-12-29 | Sales = money collected for orders placed in the range, minus their credit notes | Same total on the dashboard and every report; never negative for a period |
+| D89 | 2026-12-29 | Role actions must declare `audit` (type-checked) | Nothing admin can change goes unrecorded by mistake |
+| D90 | 2026-12-29 | Sales reports are for staff and admin, GST reports admin only; CSV built in memory | Reports are small aggregates |
+| D91 | 2026-12-29 | GST report treats never-paid cancelled invoices as cancelled documents | No credit note exists for them |
+| D92 | 2026-12-29 | CSV import never deletes, needs every column, and changes stock only when edited and unchanged since export (`exported_stock`) | Safe round trips; an old file can't undo sales |
+| D93 | 2026-12-29 | postgres-js `max_pipeline: 1` | Pipelined queries hang on Supabase's transaction pooler |
 
 ---
 
@@ -1051,7 +1061,7 @@ Pure functions, no DB. `engine.ts` exports `isGstCharged(config)`, `resolveTaxCl
 - Out of scope: e-invoicing (IRN/QR), e-way bills (Shiprocket can generate them for >₹50,000 consignments).
 
 ### §18.5 GST reports (P11)
-`/admin/reports/gst?fy=26-27&month=04` (admin): B2C summary by place-of-supply state & rate, B2B invoice list (customer GSTIN), HSN summary (qty, taxable, taxes), credit notes, document number ranges — CSV export each, formatted for the store's CA to file GSTR-1/3B.
+`/admin/reports/gst?fy=26-27&month=4` (admin; month = calendar month, last month by default): summary (invoices, less credit notes, net), B2C by place of supply × rate, B2B invoices (customer GSTIN), HSN summary (UQC `NOS`, qty, taxable, taxes; shipping/COD fees have no HSN), credit notes (per note × rate, B2B/B2C), documents (number ranges, issued, cancelled) — CSV export each, for the store's CA to file GSTR-1/3B. Source: stored invoice snapshots and credit note lines only. Invoices are dated by `invoiced_at` (IST); an invoice of a cancelled order with no credit note (never paid) counts as a cancelled document.
 
 ---
 
@@ -1068,9 +1078,11 @@ Pure functions, no DB. `engine.ts` exports `isGstCharged(config)`, `resolveTaxCl
 | `lib/address.ts` | `addressLines` | Printable address lines | 06 |
 | `lib/safely.ts` | `safely` | Wrap client server-action calls: network failures become `{ok:false}`; redirects pass | 05, 06 |
 | `lib/money.ts` | `formatMoney`, `toMinor`, `fromMinor`, `percentOff`, `allocate` | All money display/convert; MRP % off; exact pro-rata shares | 00, 07 |
-| `lib/datetime.ts` | `formatDate`, `formatDayMonth`, `formatDateTime`, `formatRelative`, `formatLocalDateTime`, `startOfDayInTz`, `financialYear`, `addDaysInTz`, `parseDay`, `toDay` | All date display & IST day math (`parseDay`/`toDay` ↔ date inputs) | 00, 04, 08, 10 |
+| `lib/datetime.ts` | `formatDate`, `formatDayMonth`, `formatDateTime`, `formatRelative`, `formatLocalDateTime`, `startOfDayInTz`, `financialYear`, `addDaysInTz`, `parseDay`, `toDay`, `formatMonth` | All date display & IST day math (`parseDay`/`toDay` ↔ date inputs) | 00, 04, 08, 10, 11 |
 | `lib/schedule.ts` | `dayFieldSchema`, `checkDayOrder`, `toSchedule`, `toDays`, `isLive`, `describeSchedule`, `scheduleStatus` | "From day … to day" windows (coupons, banners) | 10 |
-| `lib/csv.ts` | `toCsv` | CSV downloads, safe against spreadsheet formulas | 10 |
+| `lib/date-range.ts` | `parseDateRange`, `previousRange`, `bucketOf`, `bucketStart`, `bucketKeys`, `RANGE_PRESETS` | IST report ranges from the URL | 11 |
+| `lib/csv.ts` | `toCsv`, `csvResponse` | CSV downloads, safe against spreadsheet formulas | 10, 11 |
+| `lib/analytics.ts` | `track` | Client e-commerce events (no-op without a script) | 11 |
 | `lib/color.ts` | `buildThemeCss`, `luminance`, `readableTextColor` | Theme CSS vars, contrast | 00 |
 | `lib/india/states.ts` | `INDIAN_STATES`, `getStateByGstCode` | State selects, place of supply | 00 |
 | `lib/india/validators.ts` | `pincodeSchema`, `indianMobileSchema`, `gstinSchema`, `normalizeMobile` | Address/phone/GSTIN validation | 00 |
@@ -1084,7 +1096,7 @@ Pure functions, no DB. `engine.ts` exports `isGstCharged(config)`, `resolveTaxCl
 | `lib/auth-client.ts` | `authClient` | Client-side auth calls | 02 |
 | `modules/auth/session.ts` 🔒 | `getSession`, `requireUser`, `requireRole`, `requireStaff` | Protecting pages | 02, 03 |
 | `modules/auth/roles.ts`, `next-path.ts` | `hasRole`, `safeNextPath`, `signInPath` | Role checks, safe redirects | 02 |
-| `lib/list-params.ts` | `parseListParams`, `firstParam` | URL list state (search/sort/page) | 03 |
+| `lib/list-params.ts` | `parseListParams`, `firstParam`, `oneOf`, `dayParam` | URL list state (search/sort/page), safe query values | 03, 11 |
 | `lib/db-helpers.ts` 🔒 | `paginate`, `contains`, `uniqueViolation`, `orNotFound`, `nextDocumentNumber`, `decrementIfAvailable` | Pagination, safe `ilike`, duplicate-key errors, 404 on lookups; FY document numbers, conditional stock updates | 03, 06 |
 | `lib/cache-tags.ts` | `tags.*` | Cache tags | 03 |
 | `lib/storage-keys.ts` | `productImageKey`, `categoryImageKey`, `bannerImageKey`, `sizeChartImageKey`, `returnImageKey` | Storage keys | 01 |
@@ -1137,7 +1149,7 @@ Pure functions, no DB. `engine.ts` exports `isGstCharged(config)`, `resolveTaxCl
 | `ConfirmDialog.tsx` | `ConfirmDialog` (destructive actions, any area) | 02 |
 | `ActionButton.tsx`, `ActionDialog.tsx`, `DialogFields.tsx` | `ActionButton` (one-click action), `ActionDialog` (small form → action), `DialogInput`, `DialogSelect`, `DialogTextarea` | 07, 08 |
 | `Markdown.tsx` | `Markdown` (sanitized markdown: descriptions, CMS) | 03 |
-| `admin/` | `PageHeader`, `DataTable` (`toolbar` for extra inputs), `useSelection`, `FormSection`, `StatusBadge`, `ImageUploader`, `KpiCard`, `AdminSkeleton`, `DateRangeFields` | 03, 07 |
+| `admin/` | `PageHeader`, `DataTable` (`toolbar` for extra inputs), `useSelection`, `FormSection`, `StatusBadge`, `ImageUploader`, `KpiCard` (`change`, `hint`), `AdminSkeleton`, `DateRangeFields`, `DateRangePicker` (preset + custom range) | 03, 07, 11 |
 | `../layout/SideNav.tsx` | `SideNav` (icon sidebar: admin and account) | 03 |
 | `Pagination.tsx` | `Pagination` (admin tables and storefront listings) | 04 |
 | `CountBadge.tsx` | `CountBadge` (count on header icons) | 09 |

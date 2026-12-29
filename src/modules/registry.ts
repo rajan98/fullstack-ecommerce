@@ -3,6 +3,7 @@ import { isEnabled } from '@/config/features';
 import type { FeatureFlag } from '@/config';
 import type { NavItem, Role } from '@/core/types';
 import { adminModule } from './admin/module';
+import { analyticsModule } from './analytics/module';
 import { authModule } from './auth/module';
 import { backInStockModule } from './back-in-stock/module';
 import { bannersModule } from './banners/module';
@@ -48,6 +49,7 @@ export const modules: ModuleManifest[] = [
   wishlistModule,
   recentlyViewedModule,
   backInStockModule,
+  analyticsModule,
   authModule,
 ];
 

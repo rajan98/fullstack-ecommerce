@@ -22,6 +22,8 @@ import * as service from './service';
 const STAFF: Role[] = ['staff', 'admin'];
 const feature = 'returns';
 
+const audit = (action: string) => ({ action, entityType: 'return' });
+
 async function viewableOrder(orderNumber: string) {
   const order = await findOrderByNumber(orderNumber);
   if (!order || !(await canViewOrder(order))) throw new NotFoundError('Order not found');
@@ -49,7 +51,7 @@ export const createReturnAction = defineAction(
 );
 
 export const approveReturnAction = defineAction(
-  { schema: returnIdSchema, auth: STAFF, feature },
+  { schema: returnIdSchema, auth: STAFF, feature, audit: audit('return.approve') },
   async ({ id }, { user }) => {
     await service.approveReturn(id, user!.id);
     updateTag(tags.catalog); // exchanges reserve stock
@@ -57,7 +59,7 @@ export const approveReturnAction = defineAction(
 );
 
 export const rejectReturnAction = defineAction(
-  { schema: rejectReturnSchema, auth: STAFF, feature },
+  { schema: rejectReturnSchema, auth: STAFF, feature, audit: audit('return.reject') },
   async ({ id, note }, { user }) => {
     await service.rejectReturn(id, note, user!.id);
     refresh();
@@ -65,7 +67,7 @@ export const rejectReturnAction = defineAction(
 );
 
 export const schedulePickupAction = defineAction(
-  { schema: returnIdSchema, auth: STAFF, feature },
+  { schema: returnIdSchema, auth: STAFF, feature, audit: audit('return.schedule_pickup') },
   async ({ id }, { user }) => {
     await service.schedulePickup(id, user!.id);
     refresh();
@@ -73,7 +75,7 @@ export const schedulePickupAction = defineAction(
 );
 
 export const receiveReturnAction = defineAction(
-  { schema: returnIdSchema, auth: STAFF, feature },
+  { schema: returnIdSchema, auth: STAFF, feature, audit: audit('return.receive') },
   async ({ id }, { user }) => {
     await service.markReturnReceived(id, user!.id);
     updateTag(tags.catalog);
@@ -81,7 +83,7 @@ export const receiveReturnAction = defineAction(
 );
 
 export const refundReturnAction = defineAction(
-  { schema: refundReturnSchema, auth: ['admin'], feature },
+  { schema: refundReturnSchema, auth: ['admin'], feature, audit: audit('return.refund') },
   async ({ id, utr }, { user }) => {
     await service.refundReturn(id, { utr }, user!.id);
     refresh();
@@ -89,7 +91,7 @@ export const refundReturnAction = defineAction(
 );
 
 export const completeExchangeAction = defineAction(
-  { schema: returnIdSchema, auth: STAFF, feature },
+  { schema: returnIdSchema, auth: STAFF, feature, audit: audit('return.complete_exchange') },
   async ({ id }, { user }) => {
     await service.completeExchange(id, user!.id);
     refresh();
@@ -97,7 +99,7 @@ export const completeExchangeAction = defineAction(
 );
 
 export const closeReturnAction = defineAction(
-  { schema: returnIdSchema, auth: STAFF, feature },
+  { schema: returnIdSchema, auth: STAFF, feature, audit: audit('return.close') },
   async ({ id }, { user }) => {
     await service.closeReturn(id, user!.id);
     refresh();

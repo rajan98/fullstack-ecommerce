@@ -7,7 +7,7 @@ import { DateRangeFields } from '@/components/shared/admin/DateRangeFields';
 import { PageHeader } from '@/components/shared/admin/PageHeader';
 import { StatusBadge } from '@/components/shared/admin/StatusBadge';
 import { formatDateTime } from '@/lib/datetime';
-import { firstParam, parseListParams } from '@/lib/list-params';
+import { dayParam, firstParam, oneOf, parseListParams } from '@/lib/list-params';
 import { formatMoney } from '@/lib/money';
 import { requireStaff } from '@/modules/auth/session';
 import {
@@ -33,10 +33,6 @@ export default function OrdersPage({ searchParams }: PageProps<'/admin/orders'>)
   );
 }
 
-const DAY = /^\d{4}-\d{2}-\d{2}$/;
-const oneOf = <T extends string>(value: string | undefined, allowed: readonly T[]) =>
-  allowed.find((item) => item === value);
-const day = (value: string | undefined) => (value && DAY.test(value) ? value : undefined);
 const options = <T extends string>(values: readonly T[], label: (value: T) => string) =>
   values.map((value) => ({ value, label: label(value) }));
 
@@ -49,8 +45,8 @@ async function OrderTable({ searchParams }: Pick<PageProps<'/admin/orders'>, 'se
     status: oneOf(firstParam(query.status), ORDER_STATUSES),
     paymentStatus: oneOf(firstParam(query.paymentStatus), PAYMENT_STATUSES),
     paymentMethod: method && isPaymentMethod(method) ? method : undefined,
-    from: day(firstParam(query.from)),
-    to: day(firstParam(query.to)),
+    from: dayParam(query.from),
+    to: dayParam(query.to),
   };
   const data = await listOrders(params, filters);
 

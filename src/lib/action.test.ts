@@ -4,8 +4,12 @@ import { AppError } from '@/core/errors';
 import { withConfig } from '../../tests/helpers/config';
 import { defineAction } from './action';
 
-const session = vi.hoisted(() => ({ current: null as null | { user: { role: string } } }));
+const session = vi.hoisted(() => ({
+  current: null as null | { user: { id?: string; role: string } },
+}));
 vi.mock('@/modules/auth/session', () => ({ getSession: async () => session.current }));
+const audit = vi.hoisted(() => vi.fn());
+vi.mock('@/modules/admin/audit', () => ({ audit }));
 
 const schema = z.object({ name: z.string().min(1, 'Required') });
 const handler = vi.fn(async ({ name }: { name: string }) => name);
@@ -30,10 +34,37 @@ describe('defineAction', () => {
 
   it('checks roles', async () => {
     session.current = { user: { role: 'customer' } };
-    const adminOnly = defineAction({ schema, auth: ['admin'] }, handler);
+    const adminOnly = defineAction({ schema, auth: ['admin'], audit: false }, handler);
     expect((await adminOnly({ name: 'a' })).ok).toBe(false);
     session.current = { user: { role: 'admin' } };
     expect((await adminOnly({ name: 'a' })).ok).toBe(true);
+  });
+
+  it('audits role actions after success, and failures only when they can be partial', async () => {
+    session.current = { user: { id: 'admin-1', role: 'admin' } };
+    const spec = { action: 'thing.update', entityType: 'thing' };
+    const ok = defineAction({ schema, auth: ['admin'], audit: spec }, async () => ({ id: 't1' }));
+    await ok({ name: 'a' });
+    expect(audit).toHaveBeenLastCalledWith('admin-1', spec, { name: 'a' }, { id: 't1' });
+
+    const fail = async () => {
+      throw new AppError('X', 'Nope');
+    };
+    audit.mockClear();
+    await defineAction({ schema, auth: ['admin'], audit: spec }, fail)({ name: 'a' });
+    expect(audit).not.toHaveBeenCalled();
+    const partial = { ...spec, partial: true };
+    const result = await defineAction(
+      { schema, auth: ['admin'], audit: partial },
+      fail,
+    )({ name: 'a' });
+    expect(result).toEqual({ ok: false, error: 'Nope' });
+    expect(audit).toHaveBeenCalledWith(
+      'admin-1',
+      partial,
+      { name: 'a', failed: 'AppError: Nope' },
+      undefined,
+    );
   });
 
   it('returns field errors for invalid input', async () => {

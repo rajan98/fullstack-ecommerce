@@ -6,10 +6,12 @@ import type { RazorpayClientPayload } from '@/adapters/payment/razorpay';
 import { EmptyState } from '@/components/shared/storefront/EmptyState';
 import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
+import { isEnabled } from '@/config/features';
 import { addressLines } from '@/lib/address';
 import { addDaysInTz, formatDateTime, formatDayMonth } from '@/lib/datetime';
 import { formatMoney } from '@/lib/money';
 import { priceSummary } from '@/lib/price-summary';
+import { TrackPurchase } from '@/modules/analytics/TrackPurchase';
 import { OrderItemList } from '@/modules/checkout/components/OrderItemList';
 import { PriceDetails } from '@/modules/checkout/components/PriceDetails';
 import { RazorpayCheckout } from '@/modules/checkout/components/RazorpayCheckout';
@@ -87,6 +89,9 @@ async function Order({ searchParams }: Props) {
   const { etaDays, label } = order.shippingMethod;
   return (
     <div className="space-y-8">
+      {isEnabled('analytics') && !['pending_payment', 'cancelled'].includes(order.status) && (
+        <TrackPurchase orderNumber={order.orderNumber} total={order.total} />
+      )}
       <header className="space-y-3 text-center">
         <h1 className="text-3xl font-bold">{heading(order)}</h1>
         <p className="text-muted-foreground">

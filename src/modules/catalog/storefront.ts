@@ -57,7 +57,9 @@ const discountOf = ({ price, mrp }: Cheapest) =>
 const soldUnits = sql`(
   select coalesce(-sum(${inventoryMovements.delta}), 0) from ${inventoryMovements}
   inner join ${productVariants} on ${productVariants.id} = ${inventoryMovements.variantId}
-  where ${productVariants.productId} = ${products.id} and ${inventoryMovements.reason} = 'sale')`;
+  where ${productVariants.productId} = ${products.id}
+    and ${inventoryMovements.reason} in ('sale', 'cancel', 'return')
+    and ${inventoryMovements.reference} is not null)`;
 
 // ── Listing conditions ───────────────────────────────────────────────
 

@@ -54,7 +54,11 @@ All list state lives in the URL. No client fetching.
 ## Actions
 ```ts
 export const updateThing = defineAction(
-  { schema: thingUpdateSchema, auth: ['staff', 'admin'] },
+  {
+    schema: thingUpdateSchema,
+    auth: ['staff', 'admin'],
+    audit: { action: 'thing.update', entityType: 'thing' },
+  },
   async ({ id, ...input }) => {
     await service.updateThing(id, input);
     updateTag(tags.thing(id)); // also refreshes the current admin page
@@ -64,7 +68,7 @@ export const updateThing = defineAction(
 ```
 - Roles: staff+admin for operational data; admin-only for customers, roles, coupons, refunds, settings (`specs.md` §10).
 - Deletion: `ConfirmDialog` (`components/shared/`); prefer archive when the entity is referenced by orders.
-- Audit logging arrives in Phase 11 — add it to every admin mutation then.
+- `audit` is required on every staff/admin action (type error otherwise); `audit: false` only when nothing changes. See `docs/specs/reports.md`.
 
 ## Navigation
 Add `{ label, href, icon, roles }` to the module manifest `adminNav` in `src/modules/<m>/module.ts` and the icon to `components/layout/SideNav.tsx`. Never edit the sidebar links directly.

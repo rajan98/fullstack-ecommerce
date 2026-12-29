@@ -6,6 +6,7 @@ import { TooltipProvider } from '@/components/ui/tooltip';
 import { config } from '@/config';
 import { fonts } from '@/config/fonts';
 import { buildThemeCss } from '@/lib/color';
+import { AnalyticsScript } from '@/modules/analytics/AnalyticsScript';
 import './globals.css';
 
 export const metadata: Metadata = {
@@ -40,6 +41,7 @@ export default function RootLayout({ children }: LayoutProps<'/'>) {
       <body className="flex min-h-full flex-col">
         <style>{buildThemeCss(config.theme)}</style>
         {config.theme.darkMode ? <ThemeProvider>{content}</ThemeProvider> : content}
+        <AnalyticsScript />
       </body>
     </html>
   );

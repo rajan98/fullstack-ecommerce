@@ -32,6 +32,11 @@ export const uploadImageSchema = z
 export const idSchema = z.object({ id: uuidSchema });
 export const idsSchema = z.object({ ids: z.array(uuidSchema).min(1).max(100) });
 
+export const MAX_CSV_CHARS = 2_000_000;
+export const importSchema = z.object({
+  csv: z.string().min(1, 'Choose a file').max(MAX_CSV_CHARS, 'The file is too large'),
+});
+
 // ── Categories ───────────────────────────────────────────────────────
 export const categoryInputSchema = z.object({
   name: required('Enter a name', 80),

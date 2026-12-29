@@ -767,21 +767,3 @@ export async function getStockHistory(variantId: string) {
     .limit(50);
   return { variant, movements };
 }
-
-/** Dashboard numbers. */
-export async function getCatalogStats() {
-  const stockCount = async (filter: StockFilter) => {
-    const [row] = await db
-      .select({ n: count() })
-      .from(productVariants)
-      .innerJoin(products, eq(products.id, productVariants.productId))
-      .where(and(eq(products.status, 'active'), stockCondition(filter)));
-    return row!.n;
-  };
-  const [total, low, out] = await Promise.all([
-    db.$count(products, ne(products.status, 'archived')),
-    stockCount('low'),
-    stockCount('out'),
-  ]);
-  return { products: total, lowStock: low, outOfStock: out };
-}

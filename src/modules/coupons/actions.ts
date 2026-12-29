@@ -10,6 +10,8 @@ import { clearCouponCookie, saveCouponCookie } from './cookie';
 import { applyCouponSchema, couponIdSchema, couponSchema, couponUpdateSchema } from './schemas';
 import * as service from './service';
 
+const audit = (action: string) => ({ action, entityType: 'coupon' });
+
 export const applyCouponAction = defineAction(
   { schema: applyCouponSchema, auth: 'public', feature: 'coupons' },
   async ({ code }, { user }) => {
@@ -32,7 +34,7 @@ export const removeCouponAction = defineAction(
 );
 
 export const createCouponAction = defineAction(
-  { schema: couponSchema, auth: ['admin'], feature: 'coupons' },
+  { schema: couponSchema, auth: ['admin'], feature: 'coupons', audit: audit('coupon.create') },
   async (data) => {
     const id = await service.createCoupon(data);
     refresh();
@@ -41,7 +43,12 @@ export const createCouponAction = defineAction(
 );
 
 export const updateCouponAction = defineAction(
-  { schema: couponUpdateSchema, auth: ['admin'], feature: 'coupons' },
+  {
+    schema: couponUpdateSchema,
+    auth: ['admin'],
+    feature: 'coupons',
+    audit: audit('coupon.update'),
+  },
   async ({ id, ...data }) => {
     await service.updateCoupon(id, data);
     refresh();
@@ -50,7 +57,7 @@ export const updateCouponAction = defineAction(
 );
 
 export const deleteCouponAction = defineAction(
-  { schema: couponIdSchema, auth: ['admin'], feature: 'coupons' },
+  { schema: couponIdSchema, auth: ['admin'], feature: 'coupons', audit: audit('coupon.delete') },
   async ({ id }) => {
     await service.deleteCoupon(id);
     refresh();

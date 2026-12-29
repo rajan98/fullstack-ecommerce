@@ -9,6 +9,8 @@ import { deleteReview, moderateReview, submitReview } from './service';
 
 const STAFF: Role[] = ['staff', 'admin'];
 
+const audit = (action: string) => ({ action, entityType: 'review' });
+
 /** The product page and the cards (stars) show the new rating. */
 function expireRatings(productId: string) {
   updateTag(tags.product(productId));
@@ -26,14 +28,19 @@ export const submitReviewAction = defineAction(
 );
 
 export const moderateReviewAction = defineAction(
-  { schema: moderateReviewSchema, auth: STAFF, feature: 'reviews' },
+  {
+    schema: moderateReviewSchema,
+    auth: STAFF,
+    feature: 'reviews',
+    audit: audit('review.moderate'),
+  },
   async ({ id, status }) => {
     expireRatings(await moderateReview(id, status));
   },
 );
 
 export const deleteReviewAction = defineAction(
-  { schema: reviewIdSchema, auth: STAFF, feature: 'reviews' },
+  { schema: reviewIdSchema, auth: STAFF, feature: 'reviews', audit: audit('review.delete') },
   async ({ id }) => {
     expireRatings(await deleteReview(id));
   },

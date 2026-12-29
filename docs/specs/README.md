@@ -17,6 +17,7 @@
 | [shipping.md](shipping.md) | Delivery options, manual and Shiprocket shipping, webhooks, tracking sync, shipments admin | Phase 08 |
 | [engagement.md](engagement.md) | Wishlist, reviews, recently viewed, back-in-stock; feature-module examples | Phase 09 |
 | [marketing.md](marketing.md) | Coupons, newsletter, banners, CMS pages, contact form | Phase 10 |
+| [reports.md](reports.md) | Dashboard, sales & GST reports, CSV export/import, audit log, settings, analytics | Phase 11 |
 
 ## Writing a spec
 

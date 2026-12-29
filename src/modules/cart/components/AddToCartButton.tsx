@@ -7,6 +7,7 @@ import { Button } from '@/components/ui/button';
 import { addToCartAction } from '../actions';
 import { openCartDrawer } from './drawer-store';
 import { safely } from '@/lib/safely';
+import { track } from '@/lib/analytics';
 
 type Props = Omit<ComponentProps<typeof Button>, 'onClick'> & {
   variantId?: string;
@@ -33,8 +34,10 @@ export function AddToCartButton({
     const button = event.currentTarget;
     startTransition(async () => {
       const result = await safely(addToCartAction({ variantId, quantity }));
-      if (result.ok) openCartDrawer(button);
-      else toast.error(result.error);
+      if (result.ok) {
+        track('add_to_cart', { quantity });
+        openCartDrawer(button);
+      } else toast.error(result.error);
     });
   }
 

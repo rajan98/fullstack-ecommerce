@@ -1,7 +1,7 @@
 /** Admin: newsletter subscribers as CSV, with each one's unsubscribe link for campaign tools. */
 import type { NextRequest } from 'next/server';
 import { isEnabled } from '@/config/features';
-import { toCsv } from '@/lib/csv';
+import { csvResponse, toCsv } from '@/lib/csv';
 import { formatDate } from '@/lib/datetime';
 import { hasRole } from '@/modules/auth/roles';
 import { getSession } from '@/modules/auth/session';
@@ -25,11 +25,5 @@ export async function GET(request: NextRequest) {
       unsubscribeUrl(r.token),
     ]),
   );
-  return new Response(csv, {
-    headers: {
-      'Content-Type': 'text/csv; charset=utf-8',
-      'Content-Disposition': 'attachment; filename="subscribers.csv"',
-      'Cache-Control': 'no-store',
-    },
-  });
+  return csvResponse('subscribers.csv', csv);
 }

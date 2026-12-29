@@ -9,18 +9,28 @@ import { AppError, ForbiddenError, UnauthorizedError, ValidationError } from '@/
 import type { ActionResult, Role } from '@/core/types';
 import { hasRole } from '@/modules/auth/roles';
 import { getSession, type Session, type SessionUser } from '@/modules/auth/session';
+import type { AuditSpec } from '@/modules/admin/audit';
 import { logger } from './logger';
 
 export type ActionContext = { session: Session | null; user: SessionUser | null };
 
 type ActionOptions<S extends z.ZodType> = {
   schema: S;
-  /** Default 'user' — public actions must say so explicitly. */
-  auth?: 'public' | 'user' | Role[];
   feature?: FeatureFlag;
   /** Enforced from Phase 12. */
   rateLimit?: { key: string; limit: number; windowSec: number };
-};
+} & (
+  | {
+      /** Staff and admin changes must say what to audit, or `false` for read-only work. */
+      auth: Role[];
+      audit: AuditSpec | false;
+    }
+  | {
+      /** Default 'user' — public actions must say so explicitly. */
+      auth?: 'public' | 'user';
+      audit?: undefined;
+    }
+);
 
 function fieldErrors(error: z.ZodError): Record<string, string[]> {
   const result: Record<string, string[]> = {};
@@ -55,7 +65,19 @@ export function defineAction<S extends z.ZodType, T>(
         };
       }
 
-      const data = await handler(parsed.data, { session, user: session?.user ?? null });
+      const context = { session, user: session?.user ?? null };
+      const spec = options.audit;
+      if (!spec) return { ok: true, data: await handler(parsed.data, context) };
+
+      const record = async (changes: unknown, result?: unknown) => {
+        const { audit } = await import('@/modules/admin/audit'); // keeps db out of other actions
+        await audit(session!.user.id, spec, changes, result);
+      };
+      const data = await handler(parsed.data, context).catch(async (error: unknown) => {
+        if (spec.partial) await record({ ...(parsed.data as object), failed: String(error) });
+        throw error;
+      });
+      await record(parsed.data, data);
       return { ok: true, data };
     } catch (error) {
       unstable_rethrow(error); // redirect(), notFound() and forbidden() must pass through

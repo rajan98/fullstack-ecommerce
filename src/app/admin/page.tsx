@@ -1,40 +1,32 @@
 import type { Metadata } from 'next';
 import { Suspense } from 'react';
 import { AdminSkeleton } from '@/components/shared/admin/AdminSkeleton';
-import { KpiCard } from '@/components/shared/admin/KpiCard';
+import { DateRangePicker } from '@/components/shared/admin/DateRangePicker';
 import { PageHeader } from '@/components/shared/admin/PageHeader';
+import { parseDateRange } from '@/lib/date-range';
+import { Dashboard } from '@/modules/admin/components/Dashboard';
 import { requireStaff } from '@/modules/auth/session';
-import { getCatalogStats } from '@/modules/catalog/service';
 
 export const metadata: Metadata = { title: 'Dashboard' };
 
-export default function AdminDashboardPage() {
+export default function AdminDashboardPage({ searchParams }: PageProps<'/admin'>) {
   return (
     <>
       <PageHeader title="Dashboard" />
       <Suspense fallback={<AdminSkeleton />}>
-        <CatalogKpis />
+        <Content searchParams={searchParams} />
       </Suspense>
     </>
   );
 }
 
-async function CatalogKpis() {
+async function Content({ searchParams }: Pick<PageProps<'/admin'>, 'searchParams'>) {
   await requireStaff();
-  const stats = await getCatalogStats();
+  const range = parseDateRange(await searchParams);
   return (
-    <div className="grid gap-4 sm:grid-cols-3">
-      <KpiCard label="Products" value={stats.products} href="/admin/products" />
-      <KpiCard
-        label="Low stock variants"
-        value={stats.lowStock}
-        href="/admin/inventory?stock=low"
-      />
-      <KpiCard
-        label="Out of stock variants"
-        value={stats.outOfStock}
-        href="/admin/inventory?stock=out"
-      />
-    </div>
+    <>
+      <DateRangePicker basePath="/admin" range={range} />
+      <Dashboard range={range} />
+    </>
   );
 }

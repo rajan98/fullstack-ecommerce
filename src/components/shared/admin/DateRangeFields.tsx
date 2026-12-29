@@ -10,7 +10,7 @@ export function DateRangeFields({ from, to }: { from?: string; to?: string }) {
         name="from"
         defaultValue={from}
         aria-label="From date"
-        className="w-auto flex-1"
+        className="w-auto min-w-36 flex-1"
       />
       <span aria-hidden>–</span>
       <Input
@@ -19,7 +19,7 @@ export function DateRangeFields({ from, to }: { from?: string; to?: string }) {
         name="to"
         defaultValue={to}
         aria-label="To date"
-        className="w-auto flex-1"
+        className="w-auto min-w-36 flex-1"
       />
     </div>
   );

@@ -3,6 +3,7 @@
 /** Sidebar links with active highlighting; used by the account and admin areas. */
 import {
   Boxes,
+  ChartColumn,
   FileText,
   FolderTree,
   Heart,
@@ -11,6 +12,8 @@ import {
   Mail,
   Package,
   Ruler,
+  ScrollText,
+  Settings,
   ShoppingBag,
   Star,
   Ticket,
@@ -27,6 +30,7 @@ import { cn } from '@/lib/utils';
 /** Icons available to module manifests (NavItem.icon). Add new names here. */
 const ICONS: Record<string, LucideIcon> = {
   Boxes,
+  ChartColumn,
   FileText,
   FolderTree,
   Heart,
@@ -35,6 +39,8 @@ const ICONS: Record<string, LucideIcon> = {
   Mail,
   Package,
   Ruler,
+  ScrollText,
+  Settings,
   ShoppingBag,
   Star,
   Ticket,

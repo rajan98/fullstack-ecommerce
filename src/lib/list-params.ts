@@ -25,6 +25,16 @@ export function firstParam(value: string | string[] | undefined): string | undef
   return Array.isArray(value) ? value[0] : value;
 }
 
+/** The value if it's one of the allowed ones, else undefined. */
+export const oneOf = <T extends string>(value: string | undefined, allowed: readonly T[]) =>
+  allowed.find((item) => item === value);
+
+/** A real "YYYY-MM-DD" date from the URL, else undefined. */
+export function dayParam(value: string | string[] | undefined): string | undefined {
+  const day = firstParam(value);
+  return day && z.iso.date().safeParse(day).success ? day : undefined;
+}
+
 /** Parse q, page, pageSize, sort and dir; the first entry of `sorts` is the default. */
 export function parseListParams<const S extends string>(
   searchParams: SearchParams,

@@ -2,7 +2,7 @@
 
 | Status | Depends on | Skills | Spec sections |
 |--------|------------|--------|---------------|
-| not-started | 07 (08–10 recommended) | `implement-phase`, `admin-crud`, `db-schema-change`, `shared-code` | §7.2 (Ops), §8 (Admin), §18.1, §18.5, §19 |
+| done | 07 (08–10 recommended) | `implement-phase`, `admin-crud`, `db-schema-change`, `shared-code` | §7.2 (Ops), §8 (Admin), §18.1, §18.5, §19 |
 
 ## Goal
 
@@ -50,13 +50,13 @@ Modify: `src/app/admin/page.tsx`, `src/lib/action.ts`, all admin actions (audit 
 
 ## Acceptance criteria
 
-- [ ] Dashboard numbers match DB for seeded orders (verified by tests); an order at 23:30 IST counts on that IST day.
-- [ ] Reports export valid CSV; only staff/admin can download; GST reports admin-only.
-- [ ] GST report totals reconcile exactly with issued invoices and credit notes for a month.
-- [ ] CSV round-trip: export → import unchanged file → no changes; invalid rows shown before commit.
-- [ ] Every admin mutation creates an audit log entry.
-- [ ] Settings page shows config & health without leaking secrets.
-- [ ] Analytics script only present when enabled and in production.
+- [x] Dashboard numbers match DB for seeded orders (verified by tests); an order at 23:30 IST counts on that IST day.
+- [x] Reports export valid CSV; only staff/admin can download; GST reports admin-only.
+- [x] GST report totals reconcile exactly with issued invoices and credit notes for a month.
+- [x] CSV round-trip: export → import unchanged file → no changes; invalid rows shown before commit.
+- [x] Every admin mutation creates an audit log entry.
+- [x] Settings page shows config & health without leaking secrets.
+- [x] Analytics script only present when enabled and in production.
 
 ## Tests
 
@@ -75,4 +75,11 @@ Read AGENTS.md, specs.md §7.2 (Ops), §8 (Admin), §9, §18.1, §18.5, §19, an
 
 ## Implementation notes
 
-_(implementer fills in)_
+- Sales = money collected for orders placed in the range, minus their credit notes (specs §17 D88). Recent orders reuse `listOrders`.
+- `DateRangePicker` wraps the existing `DateRangeFields`; ranges come from `lib/date-range.ts`.
+- Exports are built in memory, not streamed (small aggregates).
+- `defineAction` requires `audit` for role actions; uploads use `audit: false`.
+- Product CSV adds an `exported_stock` column so an old file can't overwrite sales. Image URLs in CSV are deferred.
+- **Found and fixed:** more than 10 concurrent DB queries hung on Supabase's pooler (`max_pipeline: 1` in `db/client.ts`).
+- GST: invoices of never-paid cancelled orders are listed as cancelled; confirm with the CA (no credit note is issued for them).
+- Migration `0010_audit_logs`. New packages: `recharts`, `papaparse`. Details: [docs/specs/reports.md](../specs/reports.md).
